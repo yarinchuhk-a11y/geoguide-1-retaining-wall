@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Geoguide 1 — HK GEO Retaining Wall Designer (Cantilever, Gravity, Gabion &amp; Geotech Reference)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">GG1</div>
+      <div class="brand-text">
+        <h1>Geoguide 1 <span class="code-pill">HK GEO 2nd Ed.</span></h1>
+        <p data-i18n="subtitle">Retaining Wall Geotechnical &amp; Structural Designer (Tables 6–7 Partial Factors + Lumped FOS + CoP Concrete 2013)</p>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" aria-label="Retaining wall modules">
+      <button class="nav-tab active" data-module="cantilever" data-i18n="tabCantilever">RC Cantilever</button>
+      <button class="nav-tab" data-module="gravity" data-i18n="tabGravity">Mass Gravity</button>
+      <button class="nav-tab" data-module="gabion" data-i18n="tabGabion">Gabion Wall</button>
+      <button class="nav-tab" data-module="reference" data-i18n="tabReference">Ka/Kp &amp; Bearing</button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button class="btn-top" id="btnLang">繁體中文</button>
+      <button class="btn-top excel" id="btnExportExcel" data-i18n="btnExcel">Export Excel (.xlsx)</button>
+      <button class="btn-top primary" id="btnPrint" data-i18n="btnPrint">Print / PDF</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar" id="sidebarPanel"></aside>
+
+    <section class="content">
+      <div class="print-header">
+        <div class="ph-left">
+          <h1>HK GEO GEOGUIDE 1 — RETAINING WALL DESIGN CALCULATION SHEET</h1>
+          <p>Guide to Retaining Wall Design (2nd Ed., CEDD HK) — Limit State Partial Factors (Tables 6 &amp; 7), Vesić Bearing &amp; HKBD CoP Concrete 2013</p>
+        </div>
+        <div class="ph-right" id="printMeta"></div>
+      </div>
+
+      <div id="statusBannerWrap"></div>
+      <div class="overview-grid" id="overviewGrid"></div>
+      <div class="checks-grid" id="checksGrid"></div>
+    </section>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
