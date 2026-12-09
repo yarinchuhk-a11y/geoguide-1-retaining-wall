@@ -7,10 +7,24 @@ import {
   calcAtRestK0, integrateActiveEarthAndWater, calcVesicBearingCapacity
 } from './geoCore.js';
 
+function validateReferenceInputs(d) {
+  const errs = [];
+  if (!(d.phi_deg > 0)) errs.push('Soil friction angle φ\' must be > 0° (內摩擦角 φ\' 必須 > 0°).');
+  if (d.c_kPa < 0) errs.push('Soil cohesion c\' cannot be negative (黏聚力 c\' 不可為負數).');
+  if (!(d.gamma_kN3 > 0) || !(d.gammaSat_kN3 > 0)) errs.push('Unit weights γ must be > 0 kN/m³ (重度必須 > 0).');
+  if (!(d.H_m > 0)) errs.push('Wall height H must be > 0 m (擋土高 H 必須 > 0 m).');
+  if (d.Hw_m < 0 || d.qSurcharge_kPa < 0 || d.Df_m < 0) errs.push('Water height, surcharge, and embedment cannot be negative (水位、超載及埋深不可為負數).');
+  if (!(d.B_m > 0) || !(d.L_m > 0)) errs.push('Foundation width B and length L must be > 0 m (基礎寬 B 與長 L 必須 > 0 m).');
+  if (!(d.V_kN > 0) || d.H_load_kN < 0) errs.push('Vertical load V must be > 0 and horizontal load H ≥ 0 (豎向力必須 > 0、水平力 ≥ 0).');
+  if (d.eB_m < 0 || d.eB_m >= d.B_m / 2) errs.push(`Eccentricity eB must satisfy 0 ≤ eB < B/2 (${(d.B_m / 2).toFixed(2)} m) (偏心距須小於 B/2).`);
+  if (d.beta_deg < 0 || d.groundSlope_deg < 0 || d.baseTilt_deg < 0) errs.push('Slope and tilt angles cannot be negative (坡角及傾角不可為負數).');
+  if (d.ocr < 1.0 || d.gammaM < 1.0 || d.gammaF_q < 1.0) errs.push('OCR and partial factors must be ≥ 1.0 (OCR 及分項係數必須 ≥ 1.0).');
+  return errs;
+}
+
 export function checkGeotechReferenceGG1(inputs) {
   const {
     ref = 'GEO-REF-1',
-    // Ch. 6 Earth pressure parameters
     phi_deg = 35,
     c_kPa = 5,
     gamma_kN3 = 19.0,
@@ -24,23 +38,33 @@ export function checkGeotechReferenceGG1(inputs) {
     qSurcharge_kPa = 10.0,
     gammaM = 1.2,
     gammaF_q = 1.5,
-    // Ch. 9 Vesić bearing parameters
     B_m = 2.8,
-    L_m = 20.0,           // Large L -> strip wall; finite L -> rectangular pad/panel
+    L_m = 20.0,
     Df_m = 1.0,
-    V_kN = 280,           // Applied vertical load per meter (or total if finite L; treated per meter strip if L >= 50, else total V/L)
-    H_load_kN = 85,       // Applied horizontal shear per meter
-    eB_m = 0.30,          // Eccentricity along B (m)
-    groundSlope_deg = 0,  // Front downward ground slope (deg)
-    baseTilt_deg = 0      // Base tilt angle (deg)
+    V_kN = 280,
+    H_load_kN = 85,
+    eB_m = 0.30,
+    groundSlope_deg = 0,
+    baseTilt_deg = 0
   } = inputs;
 
-  // 1. Factored vs Characteristic soil parameters
+  const validationErrors = validateReferenceInputs({
+    phi_deg, c_kPa, gamma_kN3, gammaSat_kN3, H_m, Hw_m, qSurcharge_kPa, Df_m,
+    B_m, L_m, V_kN, H_load_kN, eB_m, beta_deg, groundSlope_deg, baseTilt_deg, ocr, gammaM, gammaF_q
+  });
+  if (validationErrors.length > 0) {
+    return {
+      element: 'reference',
+      invalid: true,
+      validationErrors,
+      summary: { pass: false, maxUR: null, governingCheck: 'Invalid Input Parameters' }
+    };
+  }
+
   const soilF = factorSoilStrength(phi_deg, c_kPa, gammaM);
   const deltaChar = Math.min(phi_deg, phi_deg * deltaRatio);
   const deltaFact = Math.min(soilF.phiF_deg, soilF.phiF_deg * deltaRatio);
 
-  // 2. Compare all 3 Active & Passive theories (at factored φ'_f AND characteristic φ')
   const rankineA_f = calcActiveEarthPressureCoeff(soilF.phiF_deg, beta_deg, 0, 0, 'rankine');
   const coulombA_f = calcActiveEarthPressureCoeff(soilF.phiF_deg, beta_deg, alpha_deg, deltaFact, 'coulomb');
   const ckA_f      = calcActiveEarthPressureCoeff(soilF.phiF_deg, beta_deg, alpha_deg, deltaFact, 'caquot_kerisel');
@@ -57,7 +81,6 @@ export function checkGeotechReferenceGG1(inputs) {
   const K0_char = calcAtRestK0(phi_deg, ocr, beta_deg);
   const K0_fact = calcAtRestK0(soilF.phiF_deg, ocr, beta_deg);
 
-  // Active thrust profile using Caquot–Kerisel factored parameters
   const thrustF = integrateActiveEarthAndWater({
     H_m, Hw_m, gamma_kN3, gammaSat_kN3,
     q_kPa: gammaF_q * qSurcharge_kPa,
@@ -66,14 +89,12 @@ export function checkGeotechReferenceGG1(inputs) {
     drainageReduction: 1.0
   });
 
-  // 3. Vesić (1975) Bearing Capacity (Factored ULS & Characteristic Lumped FOS)
   const Bprime_m = Math.max(0.05, +(B_m - 2 * Math.abs(eB_m)).toFixed(3));
   const Lprime_m = Math.max(Bprime_m, Number(L_m) || 1e6);
   const isStrip = Lprime_m > 100 * Bprime_m;
   const gammaEff = Hw_m > 0 ? Math.max(1, gammaSat_kN3 - 9.81) : gamma_kN3;
   const qOverburden = gammaEff * Df_m;
 
-  // V_kN & H_load_kN interpreted per meter length (kN/m) -> total over L' if rectangular
   const V_calc = isStrip ? V_kN : V_kN * Lprime_m;
   const H_calc = isStrip ? H_load_kN : H_load_kN * Lprime_m;
 
@@ -117,9 +138,9 @@ export function checkGeotechReferenceGG1(inputs) {
         sub: `B'=${Bprime_m} m, Nc=${vesicF.Nc}, Nq=${vesicF.Nq}, Nγ=${vesicF.Ngamma} | sc/sq/sγ=${vesicF.sc}/${vesicF.sq}/${vesicF.sgamma} | ic/iq/iγ=${vesicF.ic}/${vesicF.iq}/${vesicF.igamma}`
       },
       {
-        label: 'Applied Stress vs Factored Ultimate & Lumped FOS',
-        formula: "q_d = V / B' ≤ q_ult,f  (Lumped FOS = q_ult,char / q_d ≥ 3.0)",
-        sub: `q_d = ${qApplied_kPa} kPa vs q_ult,f = ${vesicF.qUlt_kPa} kPa (UR = ${urBearing}); Unfactored q_ult = ${vesicC.qUlt_kPa} kPa (FOS = ${fosBearing})`
+        label: 'Applied Stress vs Factored Ultimate (Governing) & Ref. Lumped FOS',
+        formula: "q_d = V / B' ≤ q_ult,f  (Ref. Lumped FOS = q_ult,char / q_d, non-governing)",
+        sub: `q_d = ${qApplied_kPa} kPa vs q_ult,f = ${vesicF.qUlt_kPa} kPa (UR = ${urBearing}); Ref. Unfactored q_ult = ${vesicC.qUlt_kPa} kPa (Ref. FOS = ${fosBearing})`
       }
     ]
   };
@@ -129,6 +150,8 @@ export function checkGeotechReferenceGG1(inputs) {
 
   return {
     element: 'reference',
+    invalid: false,
+    validationErrors: [],
     soil: { phi_deg, c_kPa, gamma_kN3, gammaSat_kN3, gammaM, soilF, deltaChar: +deltaChar.toFixed(2), deltaFact: +deltaFact.toFixed(2) },
     earthPressure: {
       H_m, Hw_m, beta_deg, alpha_deg, qSurcharge_kPa, gammaF_q,

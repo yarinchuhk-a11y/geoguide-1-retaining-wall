@@ -1,7 +1,7 @@
 // HK GEO Geoguide 1 (2nd Edition) — RC Cantilever Retaining Wall Design Engine
 // Covers:
 //  1. Geoguide 1 Tables 6 & 7 Limit State Partial Factors (ULS Sliding, Overturning, Vesić Bearing)
-//  2. Geoguide 1 SLS Middle-Third Eccentricity Check (e <= B/6) & Traditional Lumped FOS (1.5 / 2.0 / 3.0)
+//  2. Geoguide 1 SLS Middle-Third Eccentricity Check (e <= B/6) & Reference Lumped FOS (non-governing)
 //  3. HKBD CoP Concrete 2013 Structural RC Flexure & One-Way Shear (Table 6.3) for Stem, Toe & Heel
 
 import {
@@ -10,72 +10,130 @@ import {
   integrateActiveEarthAndWater, calcVesicBearingCapacity, checkRCSectionCoP2013
 } from './geoCore.js';
 
+function validateCantileverInputs(d) {
+  const errs = [];
+  if (!(d.H_m > 0)) errs.push('Total wall height H must be > 0 m (總牆高 H 必須 > 0 m).');
+  if (!(d.tBase_m > 0)) errs.push('Base slab thickness t_base must be > 0 m (底板厚 t_base 必須 > 0 m).');
+  if (d.H_m > 0 && d.tBase_m > 0 && d.H_m <= d.tBase_m) errs.push(`Total height H (${d.H_m} m) must exceed base thickness t_base (${d.tBase_m} m) (總高 H 必須大於底板厚).`);
+  if (!(d.tTop_m > 0) || !(d.tBot_m > 0)) errs.push('Stem thicknesses t_top and t_bot must be > 0 m (牆身厚度必須 > 0 m).');
+  if (d.tBot_m < d.tTop_m) errs.push('Stem bottom thickness t_bot must be ≥ t_top (牆底厚不可小於牆頂厚).');
+  if (d.Btoe_m < 0 || d.Bheel_m < 0) errs.push('Toe and heel projections cannot be negative (牆趾及牆踵不可為負數).');
+  if (!((d.Btoe_m + d.tBot_m + d.Bheel_m) > 0)) errs.push('Total base width B must be > 0 m (底板總寬 B 必須 > 0 m).');
+  if (d.Df_m < 0 || d.keyDepth_m < 0 || d.keyWidth_m < 0) errs.push('Embedment Df and shear key dimensions cannot be negative (埋深及抗滑鍵不可為負數).');
+  if (d.beta_deg < 0 || d.frontSlope_deg < 0) errs.push('Ground slope angles cannot be negative (坡角不可為負數).');
+  if (!(d.phiBack_deg > 0) || !(d.phiFound_deg > 0)) errs.push('Soil friction angles φ\' must be > 0° (土體內摩擦角 φ\' 必須 > 0°).');
+  if (d.cBack_kPa < 0 || d.cFound_kPa < 0) errs.push('Soil cohesion c\' cannot be negative (土體黏聚力 c\' 不可為負數).');
+  if (!(d.gammaBack > 0) || !(d.gammaSatBack > 0) || !(d.gammaFound > 0)) errs.push('Soil unit weights γ must be > 0 kN/m³ (土體重度必須 > 0).');
+  if (d.Hw_m < 0) errs.push('Groundwater height Hw cannot be negative (地下水位 Hw 不可為負數).');
+  if (d.qSurcharge_kPa < 0) errs.push('Surcharge q cannot be negative (地表超載 q 不可為負數).');
+  if (d.gammaM < 1.0 || d.gammaF_q < 1.0) errs.push('Partial factors γm and γf,q must be ≥ 1.0 (分項係數必須 ≥ 1.0).');
+  if (!(d.fcu > 0) || !(d.fy > 0) || d.cover_mm < 0 || !(d.stemSpacing > 0) || !(d.toeSpacing > 0) || !(d.heelSpacing > 0)) {
+    errs.push('Structural concrete grade, cover, and rebar spacings must be valid positive numbers (混凝土強度、保護層及鋼筋間距必須有效).');
+  }
+  return errs;
+}
+
+function calcEdgeBearingPressures(V_net, B_m, ecc_m) {
+  const inMiddleThird = Math.abs(ecc_m) <= B_m / 6 + 1e-6;
+  let qToe_kPa, qHeel_kPa;
+  if (V_net <= 0) {
+    qToe_kPa = 9999;
+    qHeel_kPa = 0;
+  } else if (inMiddleThird) {
+    // ecc_m = B/2 - xRes: positive ecc_m -> resultant closer to toe (x=0) -> higher toe pressure
+    qToe_kPa = (V_net / B_m) * (1 + (6 * ecc_m) / B_m);
+    qHeel_kPa = (V_net / B_m) * (1 - (6 * ecc_m) / B_m);
+  } else if (ecc_m >= 0) {
+    const contactL = Math.max(0.05, 3 * (B_m / 2 - ecc_m));
+    qToe_kPa = (2 * V_net) / contactL;
+    qHeel_kPa = 0;
+  } else {
+    const contactL = Math.max(0.05, 3 * (B_m / 2 - Math.abs(ecc_m)));
+    qToe_kPa = 0;
+    qHeel_kPa = (2 * V_net) / contactL;
+  }
+  const qMax_trap = Math.max(qToe_kPa, qHeel_kPa);
+  const qMin_trap = Math.min(qToe_kPa, qHeel_kPa);
+  return {
+    inMiddleThird,
+    qToe_kPa: +qToe_kPa.toFixed(1),
+    qHeel_kPa: +qHeel_kPa.toFixed(1),
+    qMax_trap: +qMax_trap.toFixed(1),
+    qMin_trap: +qMin_trap.toFixed(1)
+  };
+}
+
 export function checkCantileverWallGG1(inputs) {
   const {
     ref = 'RW-1',
-    // Wall geometry (m)
-    H_m = 4.5,             // Total height from base soffit to top of stem (m)
-    tBase_m = 0.55,        // Base slab thickness (m)
-    tTop_m = 0.30,         // Stem top thickness (m)
-    tBot_m = 0.45,         // Stem bottom thickness (m)
-    Btoe_m = 0.90,         // Front toe projection (m)
-    Bheel_m = 1.95,        // Rear heel projection (m)
-    Df_m = 1.00,           // Embedment depth in front of wall (m)
-    keyDepth_m = 0.0,      // Optional shear key depth below base soffit (m)
-    keyWidth_m = 0.45,     // Shear key width (m)
-    beta_deg = 10,         // Backfill slope angle above horizontal (deg)
-    frontSlope_deg = 0,    // Front ground downward slope angle (deg)
-    // Backfill & foundation soil
-    gammaBack = 19.0,      // Backfill bulk unit weight (kN/m³)
-    gammaSatBack = 20.5,   // Backfill saturated unit weight (kN/m³)
-    phiBack_deg = 35,      // Backfill effective friction angle φ' (deg)
-    cBack_kPa = 0,         // Backfill effective cohesion c' (kPa)
-    gammaFound = 19.5,     // Foundation soil effective unit weight (kN/m³)
-    phiFound_deg = 35,     // Foundation soil φ'_b (deg)
-    cFound_kPa = 0,        // Foundation soil c'_b (kPa)
-    deltaBaseRatio = 0.85, // Base-soil friction ratio tan(δb)/tan(φ'_b) (cast-in-situ RC ~0.85–1.0)
-    // Groundwater & surcharge
-    Hw_m = 1.0,            // Groundwater table height behind wall above base soffit (m)
-    drainageWeep = true,   // Subsoil drain / weepholes reduce uplift under heel by 50%
-    qSurcharge_kPa = 10.0, // Uniform backfill surcharge (Geoguide 1 Cl. 5.5 min 10 kPa)
-    // Geoguide 1 design options
-    epMethod = 'rankine',  // 'rankine' | 'coulomb' | 'caquot_kerisel'
-    deltaBackRatio = 0.5,  // Wall friction ratio on virtual back (ignored if rankine)
-    gammaM = 1.2,          // Geoguide 1 Table 7 partial material factor
-    gammaF_q = 1.5,        // Geoguide 1 Table 6 partial load factor on adverse surcharge
-    includePassive = false,// Geoguide 1 cautions against relying on shallow passive resistance
-    // Structural RC (HKBD CoP Concrete 2013)
-    fcu = 35,              // Concrete grade (MPa)
-    fy = 500,              // Rebar grade (MPa)
-    cover_mm = 50,         // Earth-face nominal cover (mm)
+    H_m = 4.5,
+    tBase_m = 0.55,
+    tTop_m = 0.30,
+    tBot_m = 0.45,
+    Btoe_m = 0.90,
+    Bheel_m = 1.95,
+    Df_m = 1.00,
+    keyDepth_m = 0.0,
+    keyWidth_m = 0.45,
+    beta_deg = 10,
+    frontSlope_deg = 0,
+    gammaBack = 19.0,
+    gammaSatBack = 20.5,
+    phiBack_deg = 35,
+    cBack_kPa = 0,
+    gammaFound = 19.5,
+    phiFound_deg = 35,
+    cFound_kPa = 0,
+    deltaBaseRatio = 0.85,
+    Hw_m = 1.0,
+    qSurcharge_kPa = 10.0,
+    epMethod = 'rankine',
+    deltaBackRatio = 0.5,
+    gammaM = 1.2,
+    gammaF_q = 1.5,
+    includePassive = false,
+    fcu = 35,
+    fy = 500,
+    cover_mm = 50,
     stemDia = 20, stemSpacing = 150,
     toeDia = 16,  toeSpacing = 150,
     heelDia = 16, heelSpacing = 150
   } = inputs;
 
-  // 1. GEOMETRY & VIRTUAL BACK PLANE
+  const validationErrors = validateCantileverInputs({
+    H_m, tBase_m, tTop_m, tBot_m, Btoe_m, Bheel_m, Df_m, keyDepth_m, keyWidth_m,
+    beta_deg, frontSlope_deg, gammaBack, gammaSatBack, phiBack_deg, cBack_kPa,
+    gammaFound, phiFound_deg, cFound_kPa, Hw_m, qSurcharge_kPa, gammaM, gammaF_q,
+    fcu, fy, cover_mm, stemSpacing, toeSpacing, heelSpacing
+  });
+  if (validationErrors.length > 0) {
+    return {
+      element: 'cantilever',
+      invalid: true,
+      validationErrors,
+      summary: { pass: false, maxUR: null, governingCheck: 'Invalid Input Parameters' }
+    };
+  }
+
+  // 1. GEOMETRY & VIRTUAL BACK PLANE (no silent geometry clamping!)
   const B_m = +(Btoe_m + tBot_m + Bheel_m).toFixed(3);
-  const Hstem_m = Math.max(0.5, +(H_m - tBase_m).toFixed(3));
-  const betaRad = Math.max(0, beta_deg) * DEG2RAD;
-  const Hslope_m = Bheel_m * Math.tan(betaRad); // Backfill rise over heel
-  const Heff_m = +(H_m + Hslope_m).toFixed(3);  // Virtual back height at rear edge of heel
+  const Hstem_m = +(H_m - tBase_m).toFixed(3);
+  const betaRad = beta_deg * DEG2RAD;
+  const Hslope_m = Bheel_m * Math.tan(betaRad);
+  const Heff_m = +(H_m + Hslope_m).toFixed(3);
 
   // 2. GRAVITY DEAD LOADS (Unfactored kN/m & Moments about Front Toe x = 0)
-  // Wall concrete components (γc = 24.5 kN/m³)
   const W_base = GAMMA_C * B_m * tBase_m;
   const x_base = B_m / 2;
 
   const W_stemRect = GAMMA_C * tTop_m * Hstem_m;
-  const x_stemRect = Btoe_m + (tBot_m - tTop_m) + tTop_m / 2; // Taper on front face or rear: assume front vertical, rear battered -> let's keep front face vertical!
-  // Front face vertical at x = Btoe_m; rear face batters from (Btoe + tTop) at crest to (Btoe + tBot) at base
   const x_stemRectV = Btoe_m + tTop_m / 2;
-  const W_stemTri = GAMMA_C * 0.5 * Math.max(0, tBot_m - tTop_m) * Hstem_m;
-  const x_stemTri = Btoe_m + tTop_m + Math.max(0, tBot_m - tTop_m) / 3;
+  const W_stemTri = GAMMA_C * 0.5 * (tBot_m - tTop_m) * Hstem_m;
+  const x_stemTri = Btoe_m + tTop_m + (tBot_m - tTop_m) / 3;
 
   const W_key = keyDepth_m > 0 ? GAMMA_C * keyDepth_m * keyWidth_m : 0;
   const x_key = Btoe_m + tBot_m / 2;
 
-  // Backfill soil prism above heel (plus wedge on battered rear stem face)
   const HwEff = Math.max(0, Math.min(Heff_m, Hw_m));
   const HwAboveBase = Math.max(0, Math.min(Hstem_m, HwEff - tBase_m));
   const HdryAboveBase = Math.max(0, Hstem_m - HwAboveBase);
@@ -87,10 +145,9 @@ export function checkCantileverWallGG1(inputs) {
   const W_soilSlope = gammaBack * 0.5 * Bheel_m * Hslope_m;
   const x_soilSlope = Btoe_m + tBot_m + (2 / 3) * Bheel_m;
 
-  const W_soilBatter = gammaBack * 0.5 * Math.max(0, tBot_m - tTop_m) * Hstem_m;
-  const x_soilBatter = Btoe_m + tTop_m + (2 / 3) * Math.max(0, tBot_m - tTop_m);
+  const W_soilBatter = gammaBack * 0.5 * (tBot_m - tTop_m) * Hstem_m;
+  const x_soilBatter = Btoe_m + tTop_m + (2 / 3) * (tBot_m - tTop_m);
 
-  // Soil in front of toe (above base slab) — often omitted conservatively, kept tracked separately
   const W_deadTotal = W_base + W_stemRect + W_stemTri + W_key + W_soilHeel + W_soilSlope + W_soilBatter;
   const M_deadTotal =
     W_base * x_base +
@@ -101,25 +158,25 @@ export function checkCantileverWallGG1(inputs) {
     W_soilSlope * x_soilSlope +
     W_soilBatter * x_soilBatter;
 
-  // Water uplift under base slab (reduces linearly from heel to toe)
-  const uHeel_kPa = GAMMA_W * HwEff * (drainageWeep ? 0.5 : 1.0);
-  const uToe_kPa = 0; // Drained front toe
+  // Geoguide 1 Ch. 5 Cl. 5.3, Ch. 7 Cl. 7.3 & Ch. 9 Cl. 9.2:
+  // Full hydrostatic uplift u_heel = γw * Hw at heel decreasing linearly to 0 at drained toe
+  // (Set Hw = 0 if a permanent drainage blanket eliminates water pressure per Geoguide 1 Ch. 7)
+  const uHeel_kPa = GAMMA_W * HwEff;
+  const uToe_kPa = 0;
   const U_uplift_kN = 0.5 * (uHeel_kPa + uToe_kPa) * B_m;
-  const x_uplift = (2 / 3) * B_m; // Triangular uplift centroid at 2B/3 from toe
+  const x_uplift = (2 / 3) * B_m;
   const M_uplift_kNm = U_uplift_kN * x_uplift;
 
-  // Helper to evaluate a complete stability state (ULS Partial Factor OR Unfactored SLS/Lumped)
   function evaluateState(usePartialFactors) {
     const gm = usePartialFactors ? gammaM : 1.0;
     const gfQ_adv = usePartialFactors ? gammaF_q : 1.0;
-    const gfQ_fav = usePartialFactors ? 0.0 : 1.0; // Geoguide 1 Table 6: favorable surcharge = 0 at ULS!
+    const gfQ_fav = usePartialFactors ? 0.0 : 1.0; // Geoguide 1 Table 6: favorable surcharge = 0 at ULS
 
     const backSoil = factorSoilStrength(phiBack_deg, cBack_kPa, gm);
     const foundSoil = factorSoilStrength(phiFound_deg, cFound_kPa, gm);
     const tanDeltaBaseF = (Math.tan(phiFound_deg * DEG2RAD) * deltaBaseRatio) / gm;
     const deltaBaseF_deg = Math.atan(tanDeltaBaseF) * (180 / Math.PI);
 
-    // Virtual back friction angle: Rankine uses 0; Coulomb/CK on vertical virtual back uses min(beta, deltaBackRatio*phiF) or deltaBackRatio*phiF
     const deltaVirtual = epMethod === 'rankine' ? 0 : Math.min(backSoil.phiF_deg, backSoil.phiF_deg * deltaBackRatio);
     const epActive = calcActiveEarthPressureCoeff(backSoil.phiF_deg, beta_deg, 0, deltaVirtual, epMethod);
 
@@ -136,29 +193,24 @@ export function checkCantileverWallGG1(inputs) {
       drainageReduction: 1.0
     });
 
-    // Optional passive toe + shear key resistance (factored)
+    // Optional passive resistance: Geoguide 1 Cl. 9.3.1 limits mobilized passive to ≤ 50% (0.5 * Pp)
     const epPassive = calcPassiveEarthPressureCoeff(foundSoil.phiF_deg, -frontSlope_deg, 0, Math.min(foundSoil.phiF_deg * 0.5, deltaBaseF_deg), 'caquot_kerisel');
     const Dp_m = Df_m + keyDepth_m;
     const gammaFrontSub = HwEff > 0 ? Math.max(1, gammaFound - GAMMA_W) : gammaFound;
     const Pp_raw = includePassive
       ? (0.5 * epPassive.Kph * gammaFrontSub * Dp_m * Dp_m + epPassive.Kpc * foundSoil.cF_kPa * Dp_m)
       : 0;
-    // Geoguide 1: if passive is used, apply additional 0.5 mobilization reduction on shallow passive unless key is deep
     const Pp_mob = includePassive ? 0.5 * Pp_raw : 0;
 
-    // Stabilizing surcharge on heel (0 at ULS per Table 6; 1.0 at SLS)
     const W_qHeel = gfQ_fav * qSurcharge_kPa * Bheel_m;
     const M_qHeel = W_qHeel * x_soilHeel;
 
-    // Vertical downward active earth component on virtual back (at x = B_m)
     const V_pav = active.Pav_kN;
     const M_pav = V_pav * B_m;
 
-    // Net vertical resultant V and horizontal driving H
     const V_net = W_deadTotal + W_qHeel + V_pav - U_uplift_kN;
     const H_drive = active.Pah_kN + active.Pw_kN;
 
-    // Moments about front toe (x = 0)
     const M_res = M_deadTotal + M_qHeel + M_pav;
     const M_ot = active.Mah_kNm + active.Mw_kNm + M_uplift_kNm;
     const M_net = M_res - M_ot;
@@ -167,12 +219,10 @@ export function checkCantileverWallGG1(inputs) {
     const ecc_m = B_m / 2 - xRes;
     const Bprime_m = Math.max(0.05, B_m - 2 * Math.abs(ecc_m));
 
-    // Sliding resistance along base
+    // Geoguide 1 Cl. 9.3.1: Base adhesion cb is taken as zero unless proven by site-specific testing
     const R_fric = Math.max(0, V_net) * tanDeltaBaseF;
-    const R_coh = foundSoil.cF_kPa * Bprime_m * 0.5; // Conservative 0.5 cohesion adhesion
-    const R_slide = R_fric + R_coh + Pp_mob;
+    const R_slide = R_fric + Pp_mob;
 
-    // Bearing capacity (Vesić 1975 / Geoguide 1 Ch. 9)
     const qOverburden = gammaFrontSub * Df_m;
     const vesic = calcVesicBearingCapacity({
       phiDeg: foundSoil.phiF_deg,
@@ -188,19 +238,7 @@ export function checkCantileverWallGG1(inputs) {
     });
 
     const qUniform_kPa = V_net > 0 ? V_net / Bprime_m : 9999;
-    // Trapezoidal pressures (for SLS / structural base design)
-    const inMiddleThird = Math.abs(ecc_m) <= B_m / 6 + 1e-6;
-    let qMax_trap, qMin_trap;
-    if (V_net <= 0) {
-      qMax_trap = 9999; qMin_trap = 0;
-    } else if (inMiddleThird) {
-      qMax_trap = (V_net / B_m) * (1 + (6 * ecc_m) / B_m);
-      qMin_trap = (V_net / B_m) * (1 - (6 * ecc_m) / B_m);
-    } else {
-      const contactL = Math.max(0.05, 3 * (B_m / 2 - Math.abs(ecc_m)));
-      qMax_trap = (2 * V_net) / contactL;
-      qMin_trap = 0;
-    }
+    const edges = calcEdgeBearingPressures(V_net, B_m, ecc_m);
 
     return {
       gm, gfQ_adv, gfQ_fav,
@@ -217,13 +255,10 @@ export function checkCantileverWallGG1(inputs) {
       xRes: +xRes.toFixed(3),
       ecc_m: +ecc_m.toFixed(3),
       Bprime_m: +Bprime_m.toFixed(3),
-      inMiddleThird,
       R_slide: +R_slide.toFixed(1),
       vesic,
       qUniform_kPa: +qUniform_kPa.toFixed(1),
-      qMax_trap: +qMax_trap.toFixed(1),
-      qMin_trap: +qMin_trap.toFixed(1),
-      // Ratios
+      ...edges,
       urSlide: +(H_drive / Math.max(0.1, R_slide)).toFixed(3),
       urOverturn: +(M_ot / Math.max(0.1, M_res)).toFixed(3),
       urBearing: +(qUniform_kPa / Math.max(0.1, vesic.qUlt_kPa)).toFixed(3),
@@ -233,23 +268,20 @@ export function checkCantileverWallGG1(inputs) {
     };
   }
 
-  // Run BOTH Geoguide 1 Partial Factor ULS and Unfactored SLS / Lumped FOS
   const uls = evaluateState(true);
   const sls = evaluateState(false);
 
-  // SLS Middle-Third UR: |e_sls| / (B/6)
   const eccLim_m = B_m / 6;
   const urEccSLS = +(Math.abs(sls.ecc_m) / Math.max(0.01, eccLim_m)).toFixed(3);
 
   // 3. STRUCTURAL RC DESIGN (HKBD CoP Concrete 2013 ULS: 1.4 Earth/Water/Dead, 1.6 Surcharge)
-  // 3a. Wall Stem (height Hstem_m, unfactored characteristic soil φ' with structural load factors 1.4/1.6)
   const epStem = calcActiveEarthPressureCoeff(phiBack_deg, beta_deg, 0, epMethod === 'rankine' ? 0 : Math.min(phiBack_deg, phiBack_deg * deltaBackRatio), epMethod);
   const stemEarth = integrateActiveEarthAndWater({
     H_m: Hstem_m,
     Hw_m: HwAboveBase,
     gamma_kN3: gammaBack,
     gammaSat_kN3: gammaSatBack,
-    q_kPa: 0, // Surcharge handled separately with 1.6 factor!
+    q_kPa: 0,
     Kah: epStem.Kah,
     Kav: 0,
     cF_kPa: cBack_kPa,
@@ -267,9 +299,9 @@ export function checkCantileverWallGG1(inputs) {
     barDia: stemDia, barSpacing: stemSpacing
   });
 
-  // 3b. Base Toe Slab (cantilever Btoe_m, factored upward pressure 1.4 * sls trapezoid minus 1.0 * toe self-weight)
-  const qToeEdge = 1.4 * sls.qMax_trap;
-  const qToeStem = 1.4 * (sls.qMax_trap - ((sls.qMax_trap - sls.qMin_trap) * Btoe_m) / B_m);
+  // 3b. Base Toe Slab (linear SLS pressure from qToe_kPa at x=0 to qHeel_kPa at x=B)
+  const qToeEdge = 1.4 * sls.qToe_kPa;
+  const qToeStem = 1.4 * (sls.qToe_kPa + ((sls.qHeel_kPa - sls.qToe_kPa) * Btoe_m) / B_m);
   const wToeSelf = 1.0 * (GAMMA_C * tBase_m);
   const qNetEdge = Math.max(0, qToeEdge - wToeSelf);
   const qNetStem = Math.max(0, qToeStem - wToeSelf);
@@ -281,9 +313,9 @@ export function checkCantileverWallGG1(inputs) {
     barDia: toeDia, barSpacing: toeSpacing
   });
 
-  // 3c. Base Heel Slab (cantilever Bheel_m, downward 1.4*(soil+base) + 1.6*q minus 1.0*min bearing under heel)
-  const qHeelEdge = 1.0 * sls.qMin_trap;
-  const qHeelStem = 1.0 * (sls.qMin_trap + ((sls.qMax_trap - sls.qMin_trap) * Bheel_m) / B_m);
+  // 3c. Base Heel Slab (downward factored backfill + surcharge + slab minus 1.0 * upward bearing under heel)
+  const qHeelEdge = 1.0 * sls.qHeel_kPa;
+  const qHeelStem = 1.0 * (sls.qHeel_kPa + ((sls.qToe_kPa - sls.qHeel_kPa) * Bheel_m) / B_m);
   const wHeelDown = 1.4 * (GAMMA_C * tBase_m + gammaBack * HdryAboveBase + gammaSatBack * HwAboveBase + 0.5 * gammaBack * Hslope_m) + 1.6 * qSurcharge_kPa;
   const qHeelNetEdge = Math.max(0, wHeelDown - qHeelEdge);
   const qHeelNetStem = Math.max(0, wHeelDown - qHeelStem);
@@ -306,30 +338,32 @@ export function checkCantileverWallGG1(inputs) {
         sub: `Backfill φ'=${phiBack_deg}° → φ'_f=${uls.backSoil.phiF_deg}°, c'_f=${uls.backSoil.cF_kPa} kPa; Base δ_bf=${uls.deltaBaseF_deg}° (tan δ_bf=${uls.tanDeltaBaseF})`
       },
       {
-        label: `Active Earth Pressure (${epMethod.toUpperCase()}, Virtual Back Heff = ${Heff_m} m, γf,q = ${gammaF_q})`,
-        formula: 'p_a(z) = max(0, K_ah·(γ·z + γf,q·q) − c\'_f·K_ac) ;  P_w = 0.5·γ_w·H_w²',
-        sub: `Ka=${uls.epActive.Ka} (Kah=${uls.epActive.Kah}, Kav=${uls.epActive.Kav}) → Pah=${uls.active.Pah_kN} kN/m (y=${uls.active.yPa_m}m), Pw=${uls.active.Pw_kN} kN/m (y=${uls.active.yPw_m}m)`
+        label: `Active Earth & Full Hydrostatic Water Pressure (${epMethod.toUpperCase()}, Heff = ${Heff_m} m, Geoguide 1 Ch. 5/7)`,
+        formula: "p_a(z) = max(0, K_ah·(γ·z + γf,q·q) − c'_f·K_ac) ;  P_w = 0.5·γ_w·H_w² ;  u_heel = γ_w·H_w",
+        sub: `Ka=${uls.epActive.Ka} (Kah=${uls.epActive.Kah}, Kav=${uls.epActive.Kav}) → Pah=${uls.active.Pah_kN} kN/m (y=${uls.active.yPa_m}m), Pw=${uls.active.Pw_kN} kN/m, Base Uplift U=${U_uplift_kN.toFixed(1)} kN/m`
       }
     ],
     sliding: [
       {
-        label: 'ULS Sliding Check (Geoguide 1 Tables 6 & 7: H_d ≤ R_slide,d)',
-        formula: "H_d = P_ah,d + P_w  ≤  R_slide,d = V_d·tan(δ_bf) + 0.5·c'_bf·B' + P_p,mob",
-        sub: `H_d = ${uls.H_drive} kN/m vs R_slide,d = ${uls.R_slide} kN/m → UR = ${uls.urSlide} (Lumped FOS = ${sls.fosSlide} vs ≥ 1.50)`
+        label: 'ULS Sliding Check (Geoguide 1 Tables 6–7 & Cl. 9.3.1: base adhesion c_b = 0)',
+        formula: includePassive
+          ? 'H_d = P_ah,d + P_w  ≤  R_slide,d = V_d·tan(δ_bf) + 0.5·P_p (Cl. 9.3.1: c_b = 0, ≤50% passive)'
+          : 'H_d = P_ah,d + P_w  ≤  R_slide,d = V_d·tan(δ_bf)  (Geoguide 1 Cl. 9.3.1: c_b = 0)',
+        sub: `H_d = ${uls.H_drive} kN/m vs R_slide,d = ${uls.R_slide} kN/m → UR = ${uls.urSlide} (Ref. Lumped FOS = ${sls.fosSlide}, non-governing)`
       }
     ],
     overturning: [
       {
         label: 'ULS Overturning & SLS Middle-Third Eccentricity Check (about Toe)',
         formula: 'M_ot,d ≤ M_res,d  ;  |e_SLS| = |B/2 − (M_res,SLS − M_ot,SLS)/V_SLS| ≤ B/6',
-        sub: `ULS: M_ot=${uls.M_ot} vs M_res=${uls.M_res} kNm/m (UR=${uls.urOverturn}, Lumped FOS=${sls.fosOverturn}); SLS: e=${sls.ecc_m} m vs B/6=${eccLim_m.toFixed(3)} m (UR=${urEccSLS})`
+        sub: `ULS: M_ot=${uls.M_ot} vs M_res=${uls.M_res} kNm/m (UR=${uls.urOverturn}, Ref. FOS=${sls.fosOverturn}); SLS: e=${sls.ecc_m} m vs B/6=${eccLim_m.toFixed(3)} m (UR=${urEccSLS}; Toe=${sls.qToe_kPa}, Heel=${sls.qHeel_kPa} kPa)`
       }
     ],
     bearing: [
       {
         label: 'ULS Vesić (1975) Bearing Capacity (Geoguide 1 Ch. 9 & Fig. A2)',
         formula: "B' = B − 2|e_d| ;  q_d = V_d / B' ≤ q_ult,f = c'_f·Nc·ic·gc + q'_0·Nq·iq·gq + 0.5·γ'·B'·Nγ·iγ·gγ",
-        sub: `B'=${uls.Bprime_m} m, Nc=${uls.vesic.Nc}, Nq=${uls.vesic.Nq}, Nγ=${uls.vesic.Ngamma}, iq=${uls.vesic.iq}, iγ=${uls.vesic.igamma} → q_d=${uls.qUniform_kPa} vs q_ult,f=${uls.vesic.qUlt_kPa} kPa (UR=${uls.urBearing}, Lumped FOS=${sls.fosBearing})`
+        sub: `B'=${uls.Bprime_m} m, Nc=${uls.vesic.Nc}, Nq=${uls.vesic.Nq}, Nγ=${uls.vesic.Ngamma}, iq=${uls.vesic.iq}, iγ=${uls.vesic.igamma} → q_d=${uls.qUniform_kPa} vs q_ult,f=${uls.vesic.qUlt_kPa} kPa (UR=${uls.urBearing}, Ref. FOS=${sls.fosBearing})`
       }
     ],
     structural: [
@@ -358,6 +392,8 @@ export function checkCantileverWallGG1(inputs) {
 
   return {
     element: 'cantilever',
+    invalid: false,
+    validationErrors: [],
     geometry: {
       H_m, tBase_m, tTop_m, tBot_m, Btoe_m, Bheel_m, B_m, Hstem_m, Df_m,
       keyDepth_m, keyWidth_m, beta_deg, frontSlope_deg, Hslope_m: +Hslope_m.toFixed(3), Heff_m, HwEff
@@ -381,6 +417,9 @@ export function checkCantileverWallGG1(inputs) {
       fosBearing: sls.fosBearing, passBearing: sls.fosBearing >= GEOGUIDE1_FACTORS.fosBearingMin
     },
     structural: {
+      stemEarth,
+      toePressures: { qNetEdge: +qNetEdge.toFixed(2), qNetStem: +qNetStem.toFixed(2) },
+      heelPressures: { qHeelNetEdge: +qHeelNetEdge.toFixed(2), qHeelNetStem: +qHeelNetStem.toFixed(2) },
       stem: { ...rcStem, M_uls: M_stem_uls, V_uls: V_stem_uls, barDia: stemDia, barSpacing: stemSpacing },
       toe:  { ...rcToe,  M_uls: M_toe_uls,  V_uls: V_toe_uls,  barDia: toeDia,  barSpacing: toeSpacing },
       heel: { ...rcHeel, M_uls: M_heel_uls, V_uls: V_heel_uls, barDia: heelDia, barSpacing: heelSpacing },

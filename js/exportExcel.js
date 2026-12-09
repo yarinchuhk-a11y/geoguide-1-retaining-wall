@@ -418,23 +418,30 @@ function createSheetContext(lang, S, modTitleEn, modTitleZh, refText) {
   };
 
   // Closed-form Excel formula block for piecewise non-negative earth & water thrust integration
-  const addActiveThrustBlock = (prefix, Href, HwRef, gDryRef, gSatRef, qEffExpr, KahRef, KavRef, cFRef, KacRef, actObj) => {
+  const addActiveThrustBlock = (prefix, Href, HwRef, gDryRef, gSatRef, qEffExpr, KahRef, KavRef, cFRef, KacRef, actObj, rawMeta = null) => {
     const rDry = addStep(
       L(`${prefix} Dry Height & Submerged Unit Weight`, `${prefix} 乾土高度與浮重度 γ'`),
       'H_dry', "H_dry = H − Hw ;  γ' = γ_sat − 9.81",
       { f: `MAX(0,${Href}-${HwRef})`, v: actObj.Hdry, s: S.NUM3 }, 'm',
       { f: `MAX(1,${gSatRef}-9.81)`, v: actObj.gammaSub, s: S.NUM2 }, { v: "γ' (kN/m³)", s: S.TEXT_C }
     );
+    const hasQ = Boolean(qEffExpr && qEffExpr !== '0');
+    const fPtop = hasQ ? `${KahRef}*(${qEffExpr})-${cFRef}*${KacRef}` : `-${cFRef}*${KacRef}`;
+    const fPwt  = hasQ ? `${KahRef}*(${qEffExpr}+${gDryRef}*D${rDry})-${cFRef}*${KacRef}` : `${KahRef}*${gDryRef}*D${rDry}-${cFRef}*${KacRef}`;
+    const fPbot = hasQ ? `${KahRef}*(${qEffExpr}+${gDryRef}*D${rDry}+F${rDry}*${HwRef})-${cFRef}*${KacRef}` : `${KahRef}*(${gDryRef}*D${rDry}+F${rDry}*${HwRef})-${cFRef}*${KacRef}`;
+    const vPtop = rawMeta ? +(rawMeta.Kah * rawMeta.q - rawMeta.cF * rawMeta.Kac).toFixed(3) : actObj.pTop_kPa;
+    const vPwt  = rawMeta ? +(rawMeta.Kah * (rawMeta.q + rawMeta.gDry * actObj.Hdry) - rawMeta.cF * rawMeta.Kac).toFixed(3) : actObj.pWT_kPa;
+    const vPbot = rawMeta ? +(rawMeta.Kah * (rawMeta.q + rawMeta.gDry * actObj.Hdry + actObj.gammaSub * actObj.Hw) - rawMeta.cF * rawMeta.Kac).toFixed(3) : actObj.pBot_kPa;
     const rPtop = addStep(
-      L(`${prefix} Active Pressures p_top / p_WT / p_bot`, `${prefix} 主動土壓力 (頂/水位/底)`),
-      'p_top', "p_a(z) = Kah·(q_eff + σ'_v) − c'_f·Kac",
-      { f: `${KahRef}*(${qEffExpr})-${cFRef}*${KacRef}`, v: actObj.pTop_kPa, s: S.NUM2 }, 'kPa',
-      { f: `${KahRef}*(${qEffExpr}+${gDryRef}*D${rDry})-${cFRef}*${KacRef}`, v: actObj.pWT_kPa, s: S.NUM2 }, { v: 'p_WT (kPa)', s: S.TEXT_C }
+      L(`${prefix} Active Pressures p_top / p_WT`, `${prefix} 主動土壓力 (頂部 / 水位處)`),
+      'p_top', hasQ ? "p_a(z) = Kah·(q_eff + σ'_v) − c'_f·Kac" : "Earth-only p_a(z) = Kah·σ'_v − c'·Kac (1.6·q added separately)",
+      { f: fPtop, v: vPtop, s: S.NUM2 }, 'kPa',
+      { f: fPwt, v: vPwt, s: S.NUM2 }, { v: 'p_WT (kPa)', s: S.TEXT_C }
     );
     const rPbot = addStep(
       L(`${prefix} Active Pressure at Base p_bot & Water pw`, `${prefix} 基底主動土壓 p_bot 與水壓 pw`),
-      'p_bot', "p_bot = Kah·(q + γ·Hdry + γ'·Hw) − c'·Kac ; pw = 9.81·Hw",
-      { f: `${KahRef}*(${qEffExpr}+${gDryRef}*D${rDry}+F${rDry}*${HwRef})-${cFRef}*${KacRef}`, v: actObj.pBot_kPa, s: S.NUM2 }, 'kPa',
+      'p_bot', hasQ ? "p_bot = Kah·(q + γ·Hdry + γ'·Hw) − c'·Kac ; pw = 9.81·Hw" : "p_bot = Kah·(γ·Hdry + γ'·Hw) − c'·Kac ; pw = 9.81·Hw",
+      { f: fPbot, v: vPbot, s: S.NUM2 }, 'kPa',
       { f: `9.81*${HwRef}`, v: actObj.pwBot_kPa, s: S.NUM2 }, { v: 'p_w (kPa)', s: S.TEXT_C }
     );
     // Exact piecewise positive segment helper expressions for dry segment [0..Hdry] and submerged segment [Hdry..H]
@@ -596,7 +603,7 @@ function buildCantileverWorkbook(d, res, lang, S) {
   const rPhiBack = addStep(L('Backfill Shear Strength φ\' & c\'', '回填土有效內摩擦角 φ\' 與黏聚力 c\''), "φ'_b", 'Characteristic backfill parameters', { v: d.phiBack_deg, s: S.INP_1 }, 'deg', { v: d.cBack_kPa, s: S.INP_1 }, { v: "c'_b (kPa)", s: S.TEXT_C });
   const rFound = addStep(L('Foundation Soil γ_f & φ\'_f', '地基土重度 γ_f 與內摩擦角 φ\'_f'), 'γ_f', 'Subsoil below foundation base', { v: d.gammaFound, s: S.INP_1 }, 'kN/m³', { v: d.phiFound_deg, s: S.INP_1 }, { v: "φ'_f (deg)", s: S.TEXT_C });
   const rCFound = addStep(L('Foundation Cohesion c\'_f & Base Ratio δ_b/φ\'', '地基黏聚力 c\'_f 與基底摩擦比'), "c'_f", 'tan δ_b = ratio · tan φ\'_f', { v: d.cFound_kPa, s: S.INP_1 }, 'kPa', { v: d.deltaBaseRatio, s: S.INP_2 }, { v: 'δ_b ratio', s: S.TEXT_C });
-  const rQ = addStep(L('Uniform Surcharge q & Uplift Factor', '地表超載 q (最小 10 kPa) 與揚壓係數'), 'q', 'Uplift: 0.50 (weepholes) / 1.00 (undrained)', { v: d.qSurcharge_kPa, s: S.INP_1 }, 'kPa', { v: d.drainageWeep ? 0.5 : 1.0, s: S.INP_2 }, { v: 'k_uplift', s: S.TEXT_C });
+  const rQ = addStep(L('Uniform Surcharge q (Geoguide 1 Cl. 5.5 ≥ 10 kPa)', '地表超載 q (Geoguide 1 Cl. 5.5 ≥ 10 kPa)'), 'q', 'Full hydrostatic uplift u=9.81·Hw when Hw>0 (Ch. 7)', { v: d.qSurcharge_kPa, s: S.INP_1 }, 'kPa');
   const rFactors = addStep(L('Geoguide 1 Factors γm (Tbl 7) & γf,q (Tbl 6)', 'Geoguide 1 分項係數 γm 與 γf,q'), 'γ_m', `EP Method: ${d.epMethod.toUpperCase()}`, { v: d.gammaM, s: S.INP_2 }, '—', { v: d.gammaF_q, s: S.INP_2 }, { v: 'γf,q (Input)', s: S.TEXT_C });
   const rDeltaB = addStep(L('Virtual Back Friction Ratio & Passive Flag', '虛擬牆背摩擦比與被動土壓開關'), 'r_δ', 'Passive Flag: 1 = include 50% passive, 0 = ignore', { v: d.deltaBackRatio, s: S.INP_2 }, '—', { v: d.includePassive ? 1 : 0, s: S.INP_0 }, { v: 'Passive 0/1', s: S.TEXT_C });
   const rRCMat = addStep(L('Concrete fcu & Rebar fy (CoP 2013)', '混凝土強度 fcu 與鋼筋 fy'), 'f_cu', 'Cover (mm) in next row', { v: d.fcu, s: S.INP_0 }, 'MPa', { v: d.fy, s: S.INP_0 }, { v: 'fy (MPa)', s: S.TEXT_C });
@@ -610,7 +617,7 @@ function buildCantileverWorkbook(d, res, lang, S) {
 
   // 1. GEOMETRY & WEIGHTS
   sb.addMergedBanner(`1. ${L('GEOMETRY, VERTICAL GRAVITY LOADS & WATER UPLIFT', '幾何尺寸、豎向重力荷載與基底水揚壓力')}`, S.CHK_HDR, 7, 20);
-  const rB = addStep(L('Total Base Width B & Stem Clear Height H_stem', '底板總寬 B 與牆身淨高 H_stem'), 'B', 'B = B_toe + t_bot + B_heel ; H_stem = H − t_base', { f: `D${rToeHeel}+F${rStemT}+F${rToeHeel}`, v: g.B_m, s: S.NUM3_BOLD }, 'm', { f: `MAX(0.5,D${rH}-F${rH})`, v: g.Hstem_m, s: S.NUM3 }, { v: 'H_stem (m)', s: S.TEXT_C });
+  const rB = addStep(L('Total Base Width B & Stem Clear Height H_stem', '底板總寬 B 與牆身淨高 H_stem'), 'B', 'B = B_toe + t_bot + B_heel ; H_stem = H − t_base', { f: `D${rToeHeel}+F${rStemT}+F${rToeHeel}`, v: g.B_m, s: S.NUM3_BOLD }, 'm', { f: `D${rH}-F${rH}`, v: g.Hstem_m, s: S.NUM3 }, { v: 'H_stem (m)', s: S.TEXT_C });
   const rHeff = addStep(L('Backfill Rise H_slope & Virtual Back H_eff', '回填坡高 H_slope 與虛擬牆背高 H_eff'), 'H_eff', 'H_slope = B_heel·tan(β) ; H_eff = H + H_slope', { f: `D${rH}+F${rToeHeel}*TAN(RADIANS(MAX(0,F${rKeyW})))`, v: g.Heff_m, s: S.NUM3_BOLD }, 'm', { f: `F${rToeHeel}*TAN(RADIANS(MAX(0,F${rKeyW})))`, v: g.Hslope_m, s: S.NUM3 }, { v: 'H_slope (m)', s: S.TEXT_C });
   const rHwEff = addStep(L('Effective Water Depth Hw_eff & Above Base', '有效水位高 Hw_eff 與底板以上水位'), 'Hw_eff', 'Clamped to [0, H_eff]', { f: `MAX(0,MIN(D${rHeff},F${rFrontSl}))`, v: g.HwEff, s: S.NUM3 }, 'm', { f: `MAX(0,MIN(F${rB},D${sb.nextRowNum()}-F${rH}))`, v: Math.max(0, Math.min(g.Hstem_m, g.HwEff - d.tBase_m)), s: S.NUM3 }, { v: 'Hw_stem (m)', s: S.TEXT_C });
 
@@ -623,7 +630,7 @@ function buildCantileverWorkbook(d, res, lang, S) {
   const rWslope = addStep(L('Sloped Soil Wedge W_slope & Arm', '斜坡土楔重與力臂'), 'W_slp', '0.5 · γ_b · B_heel · H_slope', { f: `0.5*D${rGBack}*F${rToeHeel}*F${rHeff}`, v: w.W_soilSlope, s: S.NUM1 }, 'kN/m', { f: `D${rToeHeel}+F${rStemT}+(2/3)*F${rToeHeel}`, v: w.x_soilSlope, s: S.NUM3 }, { v: 'x (m)', s: S.TEXT_C });
   const rWbat = addStep(L('Soil on Stem Batter W_bat & Arm', '斜牆背土重與力臂'), 'W_bat', '0.5 · γ_b · (t_bot−t_top) · H_stem', { f: `0.5*D${rGBack}*MAX(0,F${rStemT}-D${rStemT})*F${rB}`, v: w.W_soilBatter, s: S.NUM1 }, 'kN/m', { f: `D${rToeHeel}+D${rStemT}+(2/3)*MAX(0,F${rStemT}-D${rStemT})`, v: w.x_soilBatter, s: S.NUM3 }, { v: 'x (m)', s: S.TEXT_C });
   const rWtot = addStep(L('Total Dead Load W_dead & Moment M_dead', '總恒載 W_dead 與穩定彎矩 M_dead'), 'W_dead', 'ΣW_i ;  M_dead = Σ(W_i · x_i)', { f: `SUM(D${rWbase}:D${rWbat})`, v: w.W_deadTotal, s: S.NUM1_BOLD }, 'kN/m', { f: `D${rWbase}*F${rWbase}+D${rWstemR}*F${rWstemR}+D${rWstemT}*F${rWstemT}+D${rWkey}*F${rWkey}+D${rWsoilH}*F${rWsoilH}+D${rWslope}*F${rWslope}+D${rWbat}*F${rWbat}`, v: w.M_deadTotal, s: S.NUM1_BOLD }, { v: 'M_dead (kNm/m)', s: S.TEXT_C });
-  const rUplift = addStep(L('Base Water Uplift U & Moment M_uplift', '基底水揚壓力 U 與傾覆彎矩'), 'U_w', 'U = 0.5·(k_up·9.81·Hw)·B ; M = U·(2B/3)', { f: `0.5*(F${rQ}*9.81*D${rHwEff})*D${rB}`, v: w.U_uplift_kN, s: S.NUM1 }, 'kN/m', { f: `D${sb.nextRowNum()}*(2/3)*D${rB}`, v: w.M_uplift_kNm, s: S.NUM1 }, { v: 'M_up (kNm/m)', s: S.TEXT_C });
+  const rUplift = addStep(L('Base Hydrostatic Uplift U & Moment M_uplift (Ch. 5/7)', '基底全靜水揚壓力 U 與傾覆彎矩 (Ch. 5/7)'), 'U_w', 'U = 0.5·(9.81·Hw)·B ; M = U·(2B/3) (set Hw=0 if drained)', { f: `0.5*(9.81*D${rHwEff})*D${rB}`, v: w.U_uplift_kN, s: S.NUM1 }, 'kN/m', { f: `D${sb.nextRowNum()}*(2/3)*D${rB}`, v: w.M_uplift_kNm, s: S.NUM1 }, { v: 'M_up (kNm/m)', s: S.TEXT_C });
 
   // 2. GEOGUIDE 1 PARTIAL FACTOR ULS CHECKS
   sb.addMergedBanner(`2. ${L('GEOGUIDE 1 ULS PARTIAL FACTOR STABILITY (TABLES 6 & 7)', 'Geoguide 1 ULS 分項係數穩定性驗算 (表 6 與表 7)')}`, S.CHK_HDR, 7, 20);
@@ -632,11 +639,11 @@ function buildCantileverWorkbook(d, res, lang, S) {
   const rDeltaF = addStep(L('Factored Base tan(δ_bf) & Virtual Back δ_vf', '折減基底摩擦 tan(δ_bf) 與牆背摩擦角'), 'tan δ_bf', "tan δ_bf = r_base·tan(φ'_f)/γm", { f: `(TAN(RADIANS(F${rFound}))*F${rCFound})/D${rFactors}`, v: u.tanDeltaBaseF, s: S.NUM4 }, '—', { f: d.epMethod === 'rankine' ? '0' : `MIN(D${rPhiBF},D${rPhiBF}*D${rDeltaB})`, v: u.epActive.deltaEffDeg, s: S.NUM2 }, { v: 'δ_vf (deg)', s: S.TEXT_C });
 
   const ulsEP = addActiveEPBlock('ULS', `D${rPhiBF}`, `F${rKeyW}`, '0', `F${rDeltaF}`, d.epMethod, u.epActive);
-  const ulsAct = addActiveThrustBlock('ULS', `D${rHeff}`, `D${rHwEff}`, `D${rGBack}`, `F${rGBack}`, `F${rFactors}*D${rQ}`, `D${ulsEP.rKah}`, `F${ulsEP.rKah}`, `F${rPhiBF}`, `F${ulsEP.rKa}`, u.active);
+  const ulsAct = addActiveThrustBlock('ULS', `D${rHeff}`, `D${rHwEff}`, `D${rGBack}`, `F${rGBack}`, `F${rFactors}*D${rQ}`, `D${ulsEP.rKah}`, `F${ulsEP.rKah}`, `F${rPhiBF}`, `F${ulsEP.rKa}`, u.active, { Kah: u.epActive.Kah, q: d.gammaF_q * d.qSurcharge_kPa, gDry: d.gammaBack, cF: u.backSoil.cF_kPa, Kac: u.epActive.Kac });
 
-  // Passive resistance (if enabled)
+  // Passive resistance (Geoguide 1 Cl. 9.3.1: ≤ 50% passive mobilization if enabled)
   const rPpUls = addStep(
-    L('Mobilized Factored Passive Resistance Pp,mob', '計入被動土壓力抵抗 Pp,mob (乘 0.5)'),
+    L('Mobilized Factored Passive Resistance Pp,mob (Cl. 9.3.1)', '計入被動土壓力抵抗 Pp,mob (Cl. 9.3.1 乘 0.5)'),
     'P_p,d', '0 if Passive Flag = 0; else 0.5·(0.5·Kph·γ\'·Dp² + Kpc·c\'·Dp)',
     {
       f: `IF(F${rDeltaB}=0,0,0.5*(0.5*(${u.epPassive.Kph})*IF(D${rHwEff}>0,MAX(1,D${rFound}-9.81),D${rFound})*(D${rDfKey}+F${rDfKey})^2+(${u.epPassive.Kpc})*F${rPhiFF}*(D${rDfKey}+F${rDfKey})))`,
@@ -646,7 +653,7 @@ function buildCantileverWorkbook(d, res, lang, S) {
   const rVHUls = addStep(L('ULS Net Vertical V_d & Horizontal Driving H_d', 'ULS 淨豎向力 V_d 與水平推力 H_d'), 'V_d', 'V_d = W_dead + P_av − U_w (q_heel = 0 at ULS!); H_d = P_ah + P_w', { f: `D${rWtot}+F${ulsAct.rPah}-D${rUplift}`, v: u.V_net, s: S.NUM1_BOLD }, 'kN/m', { f: `D${ulsAct.rPah}+D${ulsAct.rPw}`, v: u.H_drive, s: S.NUM1_BOLD }, { v: 'H_d (kN/m)', s: S.TEXT_C });
   const rMUls = addStep(L('ULS Restoring M_res,d & Overturning M_ot,d', 'ULS 抗傾覆彎矩與傾覆彎矩 (對趾部)'), 'M_res,d', 'M_res = M_dead + P_av·B ; M_ot = M_ah + M_w + M_up', { f: `F${rWtot}+F${ulsAct.rPah}*D${rB}`, v: u.M_res, s: S.NUM1_BOLD }, 'kNm/m', { f: `D${ulsAct.rMah}+F${ulsAct.rPw}+F${rUplift}`, v: u.M_ot, s: S.NUM1_BOLD }, { v: 'M_ot,d (kNm/m)', s: S.TEXT_C });
   const rEccUls = addStep(L('ULS Eccentricity e_d & Effective Width B\'', 'ULS 偏心距 e_d 與有效寬度 B\''), "B'", "e_d = B/2 − (M_res−M_ot)/V_d ; B' = B − 2|e_d|", { f: `MAX(0.05,D${rB}-2*ABS(D${rB}/2-(D${rMUls}-F${rMUls})/MAX(0.001,D${rVHUls})))`, v: u.Bprime_m, s: S.NUM3_BOLD }, 'm', { f: `D${rB}/2-(D${rMUls}-F${rMUls})/MAX(0.001,D${rVHUls})`, v: u.ecc_m, s: S.NUM3 }, { v: 'e_d (m)', s: S.TEXT_C });
-  const rRslideU = addStep(L('ULS Sliding Resistance R_slide,d & UR_slide', 'ULS 抗滑阻力與應力比'), 'UR_sl', "R_slide = V_d·tan δ_bf + 0.5·c'_ff·B' + Pp ; UR = H_d / R_slide", { f: `F${rVHUls}/MAX(0.1,MAX(0,D${rVHUls})*D${rDeltaF}+0.5*F${rPhiFF}*D${rEccUls}+D${rPpUls})`, v: u.urSlide, s: urStyle(S, u.urSlide) }, 'UR', { f: `MAX(0,D${rVHUls})*D${rDeltaF}+0.5*F${rPhiFF}*D${rEccUls}+D${rPpUls}`, v: u.R_slide, s: S.NUM1 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: u.urSlide <= 1 ? passWord : failWord, s: u.urSlide <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
+  const rRslideU = addStep(L('ULS Sliding Resistance R_slide,d & UR_slide (Cl. 9.3.1 c_b=0)', 'ULS 抗滑阻力與應力比 (Cl. 9.3.1 c_b=0)'), 'UR_sl', 'R_slide = V_d·tan δ_bf + Pp (Cl. 9.3.1: c_b = 0); UR = H_d / R_slide', { f: `F${rVHUls}/MAX(0.1,MAX(0,D${rVHUls})*D${rDeltaF}+D${rPpUls})`, v: u.urSlide, s: urStyle(S, u.urSlide) }, 'UR', { f: `MAX(0,D${rVHUls})*D${rDeltaF}+D${rPpUls}`, v: u.R_slide, s: S.NUM1 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: u.urSlide <= 1 ? passWord : failWord, s: u.urSlide <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
   const rUrOtU = addStep(L('ULS Overturning Utilization Ratio', 'ULS 抗傾覆應力比'), 'UR_ot', 'UR_ot = M_ot,d / M_res,d ≤ 1.0', { f: `F${rMUls}/MAX(0.1,D${rMUls})`, v: u.urOverturn, s: urStyle(S, u.urOverturn) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: u.urOverturn <= 1 ? passWord : failWord, s: u.urOverturn <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
 
   // ULS Vesić Bearing Capacity
@@ -659,24 +666,31 @@ function buildCantileverWorkbook(d, res, lang, S) {
   sb.addMergedBanner(`3. ${L('SLS MIDDLE-THIRD ECCENTRICITY & LUMPED FOS BENCHMARK', 'SLS 中三分之一核偏心與傳統安全係數參考')}`, S.CHK_HDR, 7, 20);
   const rDeltaS = addStep(L('Unfactored Base tan(δ_b) & Virtual Back δ_v', '未折減基底摩擦與牆背摩擦角'), 'tan δ_b', "tan δ_b = r_base · tan(φ'_f)", { f: `TAN(RADIANS(F${rFound}))*F${rCFound}`, v: sls.tanDeltaBaseF, s: S.NUM4 }, '—', { f: d.epMethod === 'rankine' ? '0' : `MIN(D${rPhiBack},D${rPhiBack}*D${rDeltaB})`, v: sls.epActive.deltaEffDeg, s: S.NUM2 }, { v: 'δ_v (deg)', s: S.TEXT_C });
   const slsEP = addActiveEPBlock('SLS', `D${rPhiBack}`, `F${rKeyW}`, '0', `F${rDeltaS}`, d.epMethod, sls.epActive);
-  const slsAct = addActiveThrustBlock('SLS', `D${rHeff}`, `D${rHwEff}`, `D${rGBack}`, `F${rGBack}`, `D${rQ}`, `D${slsEP.rKah}`, `F${slsEP.rKah}`, `F${rPhiBack}`, `F${slsEP.rKa}`, sls.active);
+  const slsAct = addActiveThrustBlock('SLS', `D${rHeff}`, `D${rHwEff}`, `D${rGBack}`, `F${rGBack}`, `D${rQ}`, `D${slsEP.rKah}`, `F${slsEP.rKah}`, `F${rPhiBack}`, `F${slsEP.rKa}`, sls.active, { Kah: sls.epActive.Kah, q: d.qSurcharge_kPa, gDry: d.gammaBack, cF: d.cBack_kPa, Kac: sls.epActive.Kac });
   const rVHSls = addStep(L('SLS Net Vertical V_sls & Horizontal H_sls', 'SLS 豎向合力 V_sls 與水平力 H_sls'), 'V_sls', 'Includes stabilizing q·B_heel at SLS', { f: `D${rWtot}+D${rQ}*F${rToeHeel}+F${slsAct.rPah}-D${rUplift}`, v: sls.V_net, s: S.NUM1 }, 'kN/m', { f: `D${slsAct.rPah}+D${slsAct.rPw}`, v: sls.H_drive, s: S.NUM1 }, { v: 'H_sls (kN/m)', s: S.TEXT_C });
   const rMSls = addStep(L('SLS Restoring M_res,sls & Overturning M_ot,sls', 'SLS 穩定彎矩與傾覆彎矩'), 'M_res', 'About toe x = 0', { f: `F${rWtot}+D${rQ}*F${rToeHeel}*F${rWsoilH}+F${slsAct.rPah}*D${rB}`, v: sls.M_res, s: S.NUM1 }, 'kNm/m', { f: `D${slsAct.rMah}+F${slsAct.rPw}+F${rUplift}`, v: sls.M_ot, s: S.NUM1 }, { v: 'M_ot (kNm/m)', s: S.TEXT_C });
   const rEccSls = addStep(L('SLS Eccentricity e_sls vs Middle-Third B/6', 'SLS 偏心距 e_sls 與中三分之一限值 B/6'), 'e_sls', 'e = B/2 − (M_res − M_ot)/V_sls ; |e| ≤ B/6', { f: `D${rB}/2-(D${rMSls}-F${rMSls})/MAX(0.001,D${rVHSls})`, v: sls.ecc_m, s: S.NUM3_BOLD }, 'm', { f: `D${rB}/6`, v: sls.eccLim_m, s: S.NUM3 }, { v: 'B/6 Limit', s: S.TEXT_C });
   const rUrEccS = addStep(L('SLS Middle-Third Utilization Ratio', 'SLS 中三分之一核應力比'), 'UR_ecc', 'UR_ecc = |e_sls| / (B/6) ≤ 1.0', { f: `ABS(D${rEccSls})/MAX(0.01,F${rEccSls})`, v: sls.urEcc, s: urStyle(S, sls.urEcc) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: sls.passEcc ? passWord : failWord, s: sls.passEcc ? S.BADGE_PASS : S.BADGE_FAIL });
-  const rQTrap = addStep(L('SLS Trapezoidal Bearing Pressure q_max / q_min', 'SLS 基底梯形最大／最小土壓'), 'q_max', 'If |e|≤B/6: (V/B)·(1 ± 6e/B)', { f: `IF(ABS(D${rEccSls})<=F${rEccSls},(D${rVHSls}/D${rB})*(1+6*D${rEccSls}/D${rB}),(2*D${rVHSls})/MAX(0.05,3*(D${rB}/2-ABS(D${rEccSls}))))`, v: sls.qMax_trap, s: S.NUM1_BOLD }, 'kPa', { f: `IF(ABS(D${rEccSls})<=F${rEccSls},(D${rVHSls}/D${rB})*(1-6*D${rEccSls}/D${rB}),0)`, v: sls.qMin_trap, s: S.NUM1 }, { v: 'q_min (kPa)', s: S.TEXT_C });
+  const rQTrap = addStep(
+    L('SLS Edge Bearing Pressures q_toe (Col D) & q_heel (Col F)', 'SLS 趾邊土壓 q_toe (D欄) 與踵邊土壓 q_heel (F欄)'),
+    'q_toe', 'If |e|≤B/6: q_toe=(V/B)(1+6e/B), q_heel=(V/B)(1−6e/B)',
+    { f: `IF(ABS(D${rEccSls})<=F${rEccSls},(D${rVHSls}/D${rB})*(1+6*D${rEccSls}/D${rB}),IF(D${rEccSls}>=0,(2*D${rVHSls})/MAX(0.05,3*(D${rB}/2-D${rEccSls})),0))`, v: sls.qToe_kPa, s: S.NUM1_BOLD }, 'kPa',
+    { f: `IF(ABS(D${rEccSls})<=F${rEccSls},(D${rVHSls}/D${rB})*(1-6*D${rEccSls}/D${rB}),IF(D${rEccSls}<0,(2*D${rVHSls})/MAX(0.05,3*(D${rB}/2-ABS(D${rEccSls}))),0))`, v: sls.qHeel_kPa, s: S.NUM1_BOLD }, { v: 'q_heel (kPa)', s: S.TEXT_C }
+  );
 
-  // Lumped FOS reference row (Sliding & Overturning)
-  const rFosRef = addStep(L('Lumped FOS Benchmark (Sliding ≥1.5 / Overturn ≥2.0)', '傳統安全係數參考 (抗滑≥1.5 / 抗傾≥2.0)'), 'FOS', 'Unfactored R_slide/H_sls & M_res/M_ot', { f: `(MAX(0,D${rVHSls})*D${rDeltaS}+0.5*D${rCFound}*MAX(0.05,D${rB}-2*ABS(D${rEccSls})))/MAX(0.1,F${rVHSls})`, v: res.lumped.fosSlide, s: S.NUM2_BOLD }, 'FOS_sl', { f: `D${rMSls}/MAX(0.1,F${rMSls})`, v: res.lumped.fosOverturn, s: S.NUM2_BOLD }, { v: 'FOS_ot', s: S.TEXT_C });
+  // Reference-only Lumped FOS row (non-governing; Geoguide 1 Tables 6-7 Partial Factors govern PASS/FAIL)
+  const ppSlsExpr = `IF(F${rDeltaB}=0,0,0.5*(0.5*(${sls.epPassive.Kph})*IF(D${rHwEff}>0,MAX(1,D${rFound}-9.81),D${rFound})*(D${rDfKey}+F${rDfKey})^2+(${sls.epPassive.Kpc})*D${rCFound}*(D${rDfKey}+F${rDfKey})))`;
+  const rFosRef = addStep(
+    L('Reference Lumped FOS (Non-governing — ULS UR governs)', '傳統安全係數參考 (僅供參考，以 ULS UR 為合格準則)'),
+    'FOS_ref', 'Unfactored (V·tan δ_b + Pp)/H_sls & M_res/M_ot (c_b = 0)',
+    { f: `(MAX(0,D${rVHSls})*D${rDeltaS}+${ppSlsExpr})/MAX(0.1,F${rVHSls})`, v: res.lumped.fosSlide, s: S.NUM2_BOLD }, 'FOS_sl',
+    { f: `D${rMSls}/MAX(0.1,F${rMSls})`, v: res.lumped.fosOverturn, s: S.NUM2_BOLD }, { v: 'FOS_ot (Ref)', s: S.TEXT_C }
+  );
 
   // 4. STRUCTURAL RC DESIGN (HKBD CoP CONCRETE 2013 ULS)
   sb.addMergedBanner(`4. ${L('STRUCTURAL RC DESIGN — STEM, TOE & HEEL (HKBD CoP CONCRETE 2013)', '鋼筋混凝土結構配筋驗算 — 牆身、牆趾與牆踵 (CoP 2013)')}`, S.CHK_HDR, 7, 20);
-  // Stem ULS Moment & Shear (1.4 earth+water + 1.6 surcharge on H_stem)
-  const stemAct = addActiveThrustBlock('Stem', `F${rB}`, `F${rHwEff}`, `D${rGBack}`, `F${rGBack}`, '0', `D${slsEP.rKah}`, '0', `F${rPhiBack}`, `F${slsEP.rKa}`, {
-    Hdry: Math.max(0, g.Hstem_m - Math.max(0, Math.min(g.Hstem_m, g.HwEff - d.tBase_m))),
-    gammaSub: Math.max(1, d.gammaSatBack - 9.81), pTop_kPa: 0, pWT_kPa: 0, pBot_kPa: 0, pwBot_kPa: 0,
-    Pah_kN: 0, Pav_kN: 0, yPa_m: g.Hstem_m / 3, Mah_kNm: 0, Pw_kN: 0, Mw_kNm: 0
-  });
+  // Stem Earth-Only Thrust (1.4 earth+water + 1.6 surcharge on H_stem)
+  const stemAct = addActiveThrustBlock('Stem', `F${rB}`, `F${rHwEff}`, `D${rGBack}`, `F${rGBack}`, '', `D${slsEP.rKah}`, '0', `F${rPhiBack}`, `F${slsEP.rKa}`, st.stemEarth, { Kah: sls.epActive.Kah, q: 0, gDry: d.gammaBack, cF: d.cBack_kPa, Kac: sls.epActive.Kac });
   const rStemMV = addStep(L('Stem Factored Moment M_stem & Shear V_stem (1.4E+1.6Q)', '牆身根部設計彎矩與剪力 (1.4E+1.6Q)'), 'M_stem', '1.4·(M_ah+M_w) + 1.6·(Kah·q·H_s²/2)', { f: `1.4*(D${stemAct.rMah}+F${stemAct.rPw})+1.6*(D${slsEP.rKah}*D${rQ}*F${rB}^2/2)`, v: st.stem.M_uls, s: S.NUM1_BOLD }, 'kNm/m', { f: `1.4*(D${stemAct.rPah}+D${stemAct.rPw})+1.6*(D${slsEP.rKah}*D${rQ}*F${rB})`, v: st.stem.V_uls, s: S.NUM1_BOLD }, { v: 'V_stem (kN/m)', s: S.TEXT_C });
 
   // Helper to emit a complete live-formula HKBD CoP 2013 flexure + Table 6.3 shear block
@@ -690,12 +704,12 @@ function buildCantileverWorkbook(d, res, lang, S) {
 
   const rcStemX = addRCBlock('Stem', `D${rStemMV}`, `F${rStemMV}`, `F${rStemT}*1000`, `F${rCov}`, `D${rStemSp}`, st.stem);
 
-  // Toe & Heel ULS moments/shears
-  const rToeQ = addStep(L('Toe Net Factored Upward Pressure (Edge / Stem)', '牆趾淨設計向上反力 (邊緣 / 牆面)'), 'q_toe', '1.4·q_sls − 1.0·(24.5·t_base)', { f: `MAX(0,1.4*D${rQTrap}-24.5*F${rH})`, v: Math.max(0, 1.4 * sls.qMax_trap - 24.5 * d.tBase_m), s: S.NUM1 }, 'kPa', { f: `MAX(0,1.4*(D${rQTrap}-(D${rQTrap}-F${rQTrap})*D${rToeHeel}/D${rB})-24.5*F${rH})`, v: Math.max(0, 1.4 * (sls.qMax_trap - (sls.qMax_trap - sls.qMin_trap) * d.Btoe_m / g.B_m) - 24.5 * d.tBase_m), s: S.NUM1 }, { v: 'q_stem (kPa)', s: S.TEXT_C });
+  // Toe & Heel ULS moments/shears (using exact q_toe = D{rQTrap} and q_heel = F{rQTrap})
+  const rToeQ = addStep(L('Toe Net Factored Upward Pressure (Edge / Stem)', '牆趾淨設計向上反力 (邊緣 / 牆面)'), 'q_toe', '1.4·q_sls(x) − 1.0·(24.5·t_base)', { f: `MAX(0,1.4*D${rQTrap}-24.5*F${rH})`, v: st.toePressures.qNetEdge, s: S.NUM1 }, 'kPa', { f: `MAX(0,1.4*(D${rQTrap}+(F${rQTrap}-D${rQTrap})*D${rToeHeel}/D${rB})-24.5*F${rH})`, v: st.toePressures.qNetStem, s: S.NUM1 }, { v: 'q_stem (kPa)', s: S.TEXT_C });
   const rToeMV = addStep(L('Toe Factored Moment M_toe & Shear V_toe', '牆趾設計彎矩與剪力'), 'M_toe', 'Cantilever B_toe trapezoidal pressure', { f: `F${rToeQ}*D${rToeHeel}^2/2+0.5*(D${rToeQ}-F${rToeQ})*D${rToeHeel}*(2*D${rToeHeel}/3)`, v: st.toe.M_uls, s: S.NUM1_BOLD }, 'kNm/m', { f: `0.5*(D${rToeQ}+F${rToeQ})*D${rToeHeel}`, v: st.toe.V_uls, s: S.NUM1_BOLD }, { v: 'V_toe (kN/m)', s: S.TEXT_C });
   const rcToeX = addRCBlock('Toe Slab', `D${rToeMV}`, `F${rToeMV}`, `F${rH}*1000`, `F${rStemSp}`, `D${rToeHeelBar}`, st.toe);
 
-  const rHeelQ = addStep(L('Heel Net Factored Downward Pressure (Edge / Stem)', '牆踵淨設計向下荷載 (邊緣 / 牆面)'), 'q_heel', '1.4·(soil+base) + 1.6·q − 1.0·q_sls', { f: `MAX(0,1.4*(24.5*F${rH}+D${rGBack}*MAX(0,F${rB}-F${rHwEff})+F${rGBack}*F${rHwEff}+0.5*D${rGBack}*F${rHeff})+1.6*D${rQ}-F${rQTrap})`, v: 0, s: S.NUM1 }, 'kPa', { f: `MAX(0,1.4*(24.5*F${rH}+D${rGBack}*MAX(0,F${rB}-F${rHwEff})+F${rGBack}*F${rHwEff}+0.5*D${rGBack}*F${rHeff})+1.6*D${rQ}-(F${rQTrap}+(D${rQTrap}-F${rQTrap})*F${rToeHeel}/D${rB}))`, v: 0, s: S.NUM1 }, { v: 'q_stem (kPa)', s: S.TEXT_C });
+  const rHeelQ = addStep(L('Heel Net Factored Downward Pressure (Edge / Stem)', '牆踵淨設計向下荷載 (邊緣 / 牆面)'), 'q_heel', '1.4·(soil+base) + 1.6·q − 1.0·q_sls(x)', { f: `MAX(0,1.4*(24.5*F${rH}+D${rGBack}*MAX(0,F${rB}-F${rHwEff})+F${rGBack}*F${rHwEff}+0.5*D${rGBack}*F${rHeff})+1.6*D${rQ}-F${rQTrap})`, v: st.heelPressures.qHeelNetEdge, s: S.NUM1 }, 'kPa', { f: `MAX(0,1.4*(24.5*F${rH}+D${rGBack}*MAX(0,F${rB}-F${rHwEff})+F${rGBack}*F${rHwEff}+0.5*D${rGBack}*F${rHeff})+1.6*D${rQ}-(F${rQTrap}+(D${rQTrap}-F${rQTrap})*F${rToeHeel}/D${rB}))`, v: st.heelPressures.qHeelNetStem, s: S.NUM1 }, { v: 'q_stem (kPa)', s: S.TEXT_C });
   const rHeelMV = addStep(L('Heel Factored Moment M_heel & Shear V_heel', '牆踵設計彎矩與剪力'), 'M_heel', 'Cantilever B_heel downward net pressure', { f: `F${rHeelQ}*F${rToeHeel}^2/2+0.5*(D${rHeelQ}-F${rHeelQ})*F${rToeHeel}*(2*F${rToeHeel}/3)`, v: st.heel.M_uls, s: S.NUM1_BOLD }, 'kNm/m', { f: `0.5*(D${rHeelQ}+F${rHeelQ})*F${rToeHeel}`, v: st.heel.V_uls, s: S.NUM1_BOLD }, { v: 'V_heel (kN/m)', s: S.TEXT_C });
   const rcHeelX = addRCBlock('Heel Slab', `D${rHeelMV}`, `F${rHeelMV}`, `F${rH}*1000`, `F${rToeHeelBar}`, `D${rHeelSp}`, st.heel);
 
@@ -748,7 +762,7 @@ function buildGravityWorkbook(d, res, lang, S) {
   const rFound = addStep(L('Foundation γ_f & φ\'_f', '地基土 γ_f 與 φ\'_f'), 'γ_f', 'Subsoil', { v: d.gammaFound, s: S.INP_1 }, 'kN/m³', { v: d.phiFound_deg, s: S.INP_1 }, { v: "φ'_f (deg)", s: S.TEXT_C });
   const rCF = addStep(L('Foundation c\'_f & Wall Friction Ratio δ/φ\'', '地基 c\'_f 與牆背摩擦比'), "c'_f", 'δ_wall = ratio · φ\'_f', { v: d.cFound_kPa, s: S.INP_1 }, 'kPa', { v: d.deltaWallRatio, s: S.INP_2 }, { v: 'r_δ,wall', s: S.TEXT_C });
   const rDB = addStep(L('Base Friction Ratio & Water Height Hw', '基底摩擦比與地下水位 Hw'), 'r_δ,b', 'Hw above base', { v: d.deltaBaseRatio, s: S.INP_2 }, '—', { v: d.Hw_m, s: S.INP_2 }, { v: 'Hw (m)', s: S.TEXT_C });
-  const rQU = addStep(L('Uniform Surcharge q & Uplift Factor', '地表超載 q 與揚壓係數'), 'q', 'k_uplift = 0.50 (weepholes) / 1.00', { v: d.qSurcharge_kPa, s: S.INP_1 }, 'kPa', { v: d.drainageWeep ? 0.5 : 1.0, s: S.INP_2 }, { v: 'k_uplift', s: S.TEXT_C });
+  const rQU = addStep(L('Uniform Surcharge q (Geoguide 1 Cl. 5.5 ≥ 10 kPa)', '地表超載 q (Geoguide 1 Cl. 5.5 ≥ 10 kPa)'), 'q', 'Full hydrostatic uplift u=9.81·Hw when Hw>0 (Ch. 7)', { v: d.qSurcharge_kPa, s: S.INP_1 }, 'kPa');
   const rFac = addStep(L('Geoguide 1 Factors γm & γf,q', 'Geoguide 1 分項係數 γm 與 γf,q'), 'γ_m', `EP Method: ${d.epMethod.toUpperCase()}`, { v: d.gammaM, s: S.INP_2 }, '—', { v: d.gammaF_q, s: S.INP_2 }, { v: 'γf,q', s: S.TEXT_C });
 
   sb.addBlankRow(8);
@@ -756,7 +770,7 @@ function buildGravityWorkbook(d, res, lang, S) {
 
   const rRear = addStep(L('Rear Batter Width & Back Face Angle α', '牆背收分寬與傾角 α'), 'b_rear', 'α = atan(b_rear / H)', { f: `MAX(0,F${rHB}-D${rTopBat}-F${rTopBat})`, v: g.rearBatter_m, s: S.NUM3 }, 'm', { f: `DEGREES(ATAN(D${sb.nextRowNum()}/D${rHB}))`, v: g.alphaBack_deg, s: S.NUM2 }, { v: 'α (deg)', s: S.TEXT_C });
   const rWallW = addStep(L('Mass Concrete Weight W_wall & Moment M_wall', '牆體總自重與抗傾覆彎矩 (對趾部)'), 'W_wall', 'Front tri + Core rect + Rear tri', { f: `D${rWallMat}*D${rHB}*(0.5*F${rTopBat}+D${rTopBat}+0.5*D${rRear})`, v: w.W_wall, s: S.NUM1_BOLD }, 'kN/m', { f: `D${rWallMat}*D${rHB}*(0.5*F${rTopBat}*(2/3)*F${rTopBat}+D${rTopBat}*(F${rTopBat}+D${rTopBat}/2)+0.5*D${rRear}*(F${rTopBat}+D${rTopBat}+D${rRear}/3))`, v: w.M_wall, s: S.NUM1_BOLD }, { v: 'M_wall (kNm/m)', s: S.TEXT_C });
-  const rHwEff = addStep(L('Effective Water Depth Hw & Base Uplift U', '有效水位 Hw 與基底揚壓力 U'), 'Hw', 'U = 0.5·(k_up·9.81·Hw)·B', { f: `MAX(0,MIN(D${rHB},F${rDB}))`, v: g.HwEff, s: S.NUM3 }, 'm', { f: `0.5*(F${rQU}*9.81*D${sb.nextRowNum()})*F${rHB}`, v: w.U_uplift_kN, s: S.NUM1 }, { v: 'U_w (kN/m)', s: S.TEXT_C });
+  const rHwEff = addStep(L('Effective Water Depth Hw & Base Uplift U (Ch. 5/7)', '有效水位 Hw 與基底全靜水揚壓力 U (Ch. 5/7)'), 'Hw', 'U = 0.5·(9.81·Hw)·B', { f: `MAX(0,MIN(D${rHB},F${rDB}))`, v: g.HwEff, s: S.NUM3 }, 'm', { f: `0.5*(9.81*D${sb.nextRowNum()})*F${rHB}`, v: w.U_uplift_kN, s: S.NUM1 }, { v: 'U_w (kN/m)', s: S.TEXT_C });
 
   // ULS Partial Factor State
   const rPhiBF = addStep(L('Factored Backfill φ\'_bf & c\'_bf (γm)', '折減回填土 φ\'_bf 與 c\'_bf'), "φ'_bf", "atan(tan φ'_b / γm)", { f: `DEGREES(ATAN(TAN(RADIANS(D${rPhiBack}))/D${rFac}))`, v: u.backSoil.phiF_deg, s: S.NUM2_BOLD }, 'deg', { f: `F${rPhiBack}/D${rFac}`, v: u.backSoil.cF_kPa, s: S.NUM2 }, { v: "c'_bf", s: S.TEXT_C });
@@ -764,14 +778,14 @@ function buildGravityWorkbook(d, res, lang, S) {
   const rDeltaF = addStep(L('Factored Base tan(δ_bf) & Wall Friction δ_wf', '折減基底與牆背摩擦'), 'tan δ_bf', 'δ_wf = r_δ,wall · φ\'_bf', { f: `(TAN(RADIANS(F${rFound}))*D${rDB})/D${rFac}`, v: u.tanDeltaBaseF, s: S.NUM4 }, '—', { f: d.epMethod === 'rankine' ? '0' : `MIN(D${rPhiBF},D${rPhiBF}*F${rCF})`, v: u.deltaWallF, s: S.NUM2 }, { v: 'δ_wf (deg)', s: S.TEXT_C });
 
   const ulsEP = addActiveEPBlock('ULS', `D${rPhiBF}`, `D${rSlopes}`, `F${rRear}`, `F${rDeltaF}`, d.epMethod, u.epActive);
-  const ulsAct = addActiveThrustBlock('ULS', `D${rHB}`, `D${rHwEff}`, `D${rGBack}`, `F${rGBack}`, `F${rFac}*D${rQU}`, `D${ulsEP.rKah}`, `F${ulsEP.rKah}`, `F${rPhiBF}`, `F${ulsEP.rKa}`, u.active);
+  const ulsAct = addActiveThrustBlock('ULS', `D${rHB}`, `D${rHwEff}`, `D${rGBack}`, `F${rGBack}`, `F${rFac}*D${rQU}`, `D${ulsEP.rKah}`, `F${ulsEP.rKah}`, `F${rPhiBF}`, `F${ulsEP.rKa}`, u.active, { Kah: u.epActive.Kah, q: d.gammaF_q * d.qSurcharge_kPa, gDry: d.gammaBack, cF: u.backSoil.cF_kPa, Kac: u.epActive.Kac });
 
   const rVHUls = addStep(L('ULS Net Vertical V_d & Horizontal H_d', 'ULS 淨豎向力與水平力'), 'V_d', 'V_d = W_wall + P_av − U_w ; H_d = P_ah + P_w', { f: `D${rWallW}+F${ulsAct.rPah}-F${rHwEff}`, v: u.V_net, s: S.NUM1_BOLD }, 'kN/m', { f: `D${ulsAct.rPah}+D${ulsAct.rPw}`, v: u.H_drive, s: S.NUM1_BOLD }, { v: 'H_d (kN/m)', s: S.TEXT_C });
   const rNTUls = addStep(L('Tilted Base Normal N_base & Tangential T_base', '傾斜基底法向力 N 與切向力 T'), 'N_base', 'N = V·cosω + H·sinω ; T = MAX(0, H·cosω − V·sinω)', { f: `D${rVHUls}*COS(RADIANS(F${rDfTilt}))+F${rVHUls}*SIN(RADIANS(F${rDfTilt}))`, v: u.N_base, s: S.NUM1_BOLD }, 'kN/m', { f: `MAX(0,F${rVHUls}*COS(RADIANS(F${rDfTilt}))-D${rVHUls}*SIN(RADIANS(F${rDfTilt})))`, v: u.T_base, s: S.NUM1_BOLD }, { v: 'T_base (kN/m)', s: S.TEXT_C });
   const rMUls = addStep(L('ULS Restoring M_res & Overturning M_ot', 'ULS 抗傾覆與傾覆彎矩'), 'M_res', 'x_pa = front + b_top + b_rear·(1 − y_Pa/H)', { f: `F${rWallW}+F${ulsAct.rPah}*(F${rTopBat}+D${rTopBat}+D${rRear}*(1-F${ulsAct.rMah}/D${rHB}))`, v: u.M_res, s: S.NUM1_BOLD }, 'kNm/m', { f: `D${ulsAct.rMah}+F${ulsAct.rPw}+F${rHwEff}*(2/3)*F${rHB}`, v: u.M_ot, s: S.NUM1_BOLD }, { v: 'M_ot (kNm/m)', s: S.TEXT_C });
   const rEccU = addStep(L('ULS Effective Base Width B\' & Eccentricity e_d', 'ULS 有效底寬 B\' 與偏心距'), "B'", "B' = B − 2·|e_d|", { f: `MAX(0.05,F${rHB}-2*ABS(F${rHB}/2-(D${rMUls}-F${rMUls})/MAX(0.001,D${rVHUls})))`, v: u.Bprime_m, s: S.NUM3_BOLD }, 'm', { f: `F${rHB}/2-(D${rMUls}-F${rMUls})/MAX(0.001,D${rVHUls})`, v: u.ecc_m, s: S.NUM3 }, { v: 'e_d (m)', s: S.TEXT_C });
 
-  const rUrSl = addStep(L('ULS Sliding Utilization Ratio', 'ULS 抗滑應力比'), 'UR_sl', "T_base / (N_base·tan δ_bf + 0.5·c'_ff·B')", { f: `F${rNTUls}/MAX(0.1,MAX(0,D${rNTUls})*D${rDeltaF}+0.5*F${rPhiFF}*D${rEccU})`, v: u.urSlide, s: urStyle(S, u.urSlide) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: u.urSlide <= 1 ? passWord : failWord, s: u.urSlide <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
+  const rUrSl = addStep(L('ULS Sliding Utilization Ratio (Cl. 9.3.1 c_b=0)', 'ULS 抗滑應力比 (Cl. 9.3.1 c_b=0)'), 'UR_sl', 'T_base / (N_base·tan δ_bf)  (Geoguide 1 Cl. 9.3.1: c_b = 0)', { f: `F${rNTUls}/MAX(0.1,MAX(0,D${rNTUls})*D${rDeltaF})`, v: u.urSlide, s: urStyle(S, u.urSlide) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: u.urSlide <= 1 ? passWord : failWord, s: u.urSlide <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
   const rUrOt = addStep(L('ULS Overturning Utilization Ratio', 'ULS 抗傾覆應力比'), 'UR_ot', 'M_ot / M_res ≤ 1.0', { f: `F${rMUls}/MAX(0.1,D${rMUls})`, v: u.urOverturn, s: urStyle(S, u.urOverturn) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: u.urOverturn <= 1 ? passWord : failWord, s: u.urOverturn <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
 
   const gBaseExpr = `IF(D${rHwEff}>0,MAX(1,D${rFound}-9.81),D${rFound})`;
@@ -781,7 +795,7 @@ function buildGravityWorkbook(d, res, lang, S) {
   // SLS Middle-Third & No-Tension
   const rDeltaS = addStep(L('SLS Unfactored Wall Friction δ_w', 'SLS 未折減牆背摩擦角'), 'δ_w', 'γm = 1.0, γf = 1.0', { f: d.epMethod === 'rankine' ? '0' : `MIN(D${rPhiBack},D${rPhiBack}*F${rCF})`, v: sls.deltaWallF, s: S.NUM2 }, 'deg');
   const slsEP = addActiveEPBlock('SLS', `D${rPhiBack}`, `D${rSlopes}`, `F${rRear}`, `D${rDeltaS}`, d.epMethod, sls.epActive);
-  const slsAct = addActiveThrustBlock('SLS', `D${rHB}`, `D${rHwEff}`, `D${rGBack}`, `F${rGBack}`, `D${rQU}`, `D${slsEP.rKah}`, `F${slsEP.rKah}`, `F${rPhiBack}`, `F${slsEP.rKa}`, sls.active);
+  const slsAct = addActiveThrustBlock('SLS', `D${rHB}`, `D${rHwEff}`, `D${rGBack}`, `F${rGBack}`, `D${rQU}`, `D${slsEP.rKah}`, `F${slsEP.rKah}`, `F${rPhiBack}`, `F${slsEP.rKa}`, sls.active, { Kah: sls.epActive.Kah, q: d.qSurcharge_kPa, gDry: d.gammaBack, cF: d.cBack_kPa, Kac: sls.epActive.Kac });
   const rEccS = addStep(L('SLS Eccentricity e_sls vs Middle-Third B/6', 'SLS 偏心距 vs B/6 (無拉力)'), 'e_sls', 'Mass concrete requires |e_sls| ≤ B/6', { f: `F${rHB}/2-((F${rWallW}+F${slsAct.rPah}*(F${rTopBat}+D${rTopBat}+D${rRear}*(1-F${slsAct.rMah}/D${rHB})))-(D${slsAct.rMah}+F${slsAct.rPw}+F${rHwEff}*(2/3)*F${rHB}))/MAX(0.001,D${rWallW}+F${slsAct.rPah}-F${rHwEff})`, v: sls.ecc_m, s: S.NUM3_BOLD }, 'm', { f: `F${rHB}/6`, v: sls.eccLim_m, s: S.NUM3 }, { v: 'B/6 Limit', s: S.TEXT_C });
   const rUrEcc = addStep(L('SLS Middle-Third No-Tension UR', 'SLS 中三分之一核應力比'), 'UR_ecc', '|e_sls| / (B/6) ≤ 1.0', { f: `ABS(D${rEccS})/MAX(0.01,F${rEccS})`, v: sls.urEcc, s: urStyle(S, sls.urEcc) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: sls.passEcc ? passWord : failWord, s: sls.passEcc ? S.BADGE_PASS : S.BADGE_FAIL });
 
@@ -849,7 +863,7 @@ function buildGabionWorkbook(d, res, lang, S) {
     tierRows.push({ rTi, wExpr, xCgExpr });
   }
   const rWtot = addStep(L('Total Gabion Weight W_tot & Moment M_wall', '石籠總重與抗傾覆彎矩'), 'W_tot', 'ΣW_i ; M_wall = Σ(W_i·x_i)', { f: `SUM(D${tierRows[0].rTi}:D${tierRows[tierRows.length - 1].rTi})`, v: w.W_total, s: S.NUM1_BOLD }, 'kN/m', { f: tierRows.map(tr => `D${tr.rTi}*F${tr.rTi}`).join('+'), v: w.M_wall, s: S.NUM1_BOLD }, { v: 'M_wall (kNm/m)', s: S.TEXT_C });
-  const rHwEff = addStep(L('Effective Water Depth Hw & Base Uplift U', '有效水位 Hw 與基底揚壓力 U'), 'Hw', 'U = 0.5·(0.5·9.81·Hw)·B', { f: `MAX(0,MIN(D${rHtot},F${rDB}))`, v: g.HwEff, s: S.NUM3 }, 'm', { f: `0.5*(0.5*9.81*D${sb.nextRowNum()})*D${rBT}`, v: w.U_uplift_kN, s: S.NUM1 }, { v: 'U_w (kN/m)', s: S.TEXT_C });
+  const rHwEff = addStep(L('Effective Water Depth Hw & Base Uplift U (Ch. 5/7)', '有效水位 Hw 與基底全靜水揚壓力 U (Ch. 5/7)'), 'Hw', 'U = 0.5·(9.81·Hw)·B (free-draining gabions use Hw=0)', { f: `MAX(0,MIN(D${rHtot},F${rDB}))`, v: g.HwEff, s: S.NUM3 }, 'm', { f: `0.5*(9.81*D${sb.nextRowNum()})*D${rBT}`, v: w.U_uplift_kN, s: S.NUM1 }, { v: 'U_w (kN/m)', s: S.TEXT_C });
 
   const rPhiBF = addStep(L('Factored Backfill φ\'_bf & c\'_bf', '折減回填土 φ\'_bf 與 c\'_bf'), "φ'_bf", 'Table 7 γm', { f: `DEGREES(ATAN(TAN(RADIANS(D${rPhiBack}))/D${rFac}))`, v: u.backSoil.phiF_deg, s: S.NUM2_BOLD }, 'deg', { f: `F${rPhiBack}/D${rFac}`, v: u.backSoil.cF_kPa, s: S.NUM2 }, { v: "c'_bf", s: S.TEXT_C });
   const rPhiFF = addStep(L('Factored Foundation φ\'_ff & c\'_ff', '折減地基土 φ\'_ff 與 c\'_ff'), "φ'_ff", 'Table 7 γm', { f: `DEGREES(ATAN(TAN(RADIANS(F${rFound}))/D${rFac}))`, v: u.foundSoil.phiF_deg, s: S.NUM2_BOLD }, 'deg', { f: `D${rCF}/D${rFac}`, v: u.foundSoil.cF_kPa, s: S.NUM2 }, { v: "c'_ff", s: S.TEXT_C });
@@ -864,7 +878,7 @@ function buildGabionWorkbook(d, res, lang, S) {
   const rMU = addStep(L('External ULS M_res & M_ot', '外部 ULS 穩定與傾覆彎矩'), 'M_res', 'About toe x = 0', { f: `F${rWtot}+F${ulsAct.rPah}*${xPaExpr}`, v: u.M_res, s: S.NUM1_BOLD }, 'kNm/m', { f: `D${ulsAct.rMah}+F${ulsAct.rPw}+F${rHwEff}*(2/3)*D${rBT}`, v: u.M_ot, s: S.NUM1_BOLD }, { v: 'M_ot (kNm/m)', s: S.TEXT_C });
   const rEccU = addStep(L('External ULS Effective Width B\' & e_d', '外部 ULS 有效底寬 B\' 與偏心距'), "B'", "B' = B − 2·|e_d|", { f: `MAX(0.05,D${rBT}-2*ABS(D${rBT}/2-(D${rMU}-F${rMU})/MAX(0.001,D${rVHU})))`, v: u.Bprime_m, s: S.NUM3_BOLD }, 'm', { f: `D${rBT}/2-(D${rMU}-F${rMU})/MAX(0.001,D${rVHU})`, v: u.ecc_m, s: S.NUM3 }, { v: 'e_d (m)', s: S.TEXT_C });
 
-  const rUrSl = addStep(L('External ULS Sliding UR', '外部 ULS 抗滑應力比'), 'UR_sl', "T_base / (N_base·tan δ_bf + 0.5·c'_ff·B')", { f: `F${rNTU}/MAX(0.1,MAX(0,D${rNTU})*D${rDeltaF}+0.5*F${rPhiFF}*D${rEccU})`, v: u.urSlide, s: urStyle(S, u.urSlide) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: u.urSlide <= 1 ? passWord : failWord, s: u.urSlide <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
+  const rUrSl = addStep(L('External ULS Sliding UR (Cl. 9.3.1 c_b=0)', '外部 ULS 抗滑應力比 (Cl. 9.3.1 c_b=0)'), 'UR_sl', 'T_base / (N_base·tan δ_bf)  (Geoguide 1 Cl. 9.3.1: c_b = 0)', { f: `F${rNTU}/MAX(0.1,MAX(0,D${rNTU})*D${rDeltaF})`, v: u.urSlide, s: urStyle(S, u.urSlide) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: u.urSlide <= 1 ? passWord : failWord, s: u.urSlide <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
   const rUrOt = addStep(L('External ULS Overturning UR', '外部 ULS 抗傾覆應力比'), 'UR_ot', 'M_ot / M_res ≤ 1.0', { f: `F${rMU}/MAX(0.1,D${rMU})`, v: u.urOverturn, s: urStyle(S, u.urOverturn) }, 'UR', { v: 1.0, s: S.NUM3 }, { f: `IF(D${sb.nextRowNum()}<=1,"${passWord}","${failWord}")`, t: 'str', v: u.urOverturn <= 1 ? passWord : failWord, s: u.urOverturn <= 1 ? S.BADGE_PASS : S.BADGE_FAIL });
 
   const gBaseExpr = `IF(D${rHwEff}>0,MAX(1,D${rFound}-9.81),D${rFound})`;
@@ -909,7 +923,7 @@ function buildGabionWorkbook(d, res, lang, S) {
       { f: `${sh1}!D${rHtot}-${jTier}*${sh1}!F${rNT}`, v: j.H_above, s: S.NUM2 },
       { f: `${sh1}!D${rBT}-${(jTier / (g.nTiers - 1)).toFixed(6)}*(${sh1}!D${rBT}-${sh1}!F${rBT})`, v: j.wJoint, s: S.NUM3 },
       { f: wSumExpr, v: j.W_above, s: S.NUM1 },
-      { f: PahJExpr, v: j.T_j, s: S.NUM1 },
+      { f: PahJExpr, v: j.Pah_j, s: S.NUM1 },
       { f: TjExpr, v: j.T_j, s: S.NUM1 },
       { f: `MAX(0,${NjExpr})*${sh1}!D${rIntMat}+${sh1}!F${rIntMat}*C${r}`, v: j.R_slideJ, s: S.NUM1 },
       { f: `F${r}/MAX(0.1,G${r})`, v: j.urSlideJ, s: urStyle(S, j.urSlideJ) },
@@ -963,7 +977,7 @@ function buildReferenceWorkbook(d, res, lang, S) {
   const rkEP = addActiveEPBlock('Rankine', `D${rPhiF}`, `D${rBA}`, '0', '0', 'rankine', ep.rankineA_f);
   const cbEP = addActiveEPBlock('Coulomb', `D${rPhiF}`, `D${rBA}`, `F${rBA}`, `D${rDelF}`, 'coulomb', ep.coulombA_f);
   const ckEP = addActiveEPBlock('Caquot–Kerisel', `D${rPhiF}`, `D${rBA}`, `F${rBA}`, `D${rDelF}`, 'caquot_kerisel', ep.ckA_f);
-  addActiveThrustBlock('Caquot–Kerisel', `D${rHHw}`, `F${rHHw}`, `D${rGam}`, `F${rGam}`, `D${rGfq}*D${rQF}`, `D${ckEP.rKah}`, `F${ckEP.rKah}`, `F${rPhiF}`, `F${ckEP.rKa}`, ep.thrustF);
+  addActiveThrustBlock('Caquot–Kerisel', `D${rHHw}`, `F${rHHw}`, `D${rGam}`, `F${rGam}`, `D${rGfq}*D${rQF}`, `D${ckEP.rKah}`, `F${ckEP.rKah}`, `F${rPhiF}`, `F${ckEP.rKa}`, ep.thrustF, { Kah: ep.ckA_f.Kah, q: d.gammaF_q * d.qSurcharge_kPa, gDry: d.gamma_kN3, cF: res.soil.soilF.cF_kPa, Kac: ep.ckA_f.Kac });
 
   const rBp = addStep(L('Effective Width B\' & Applied Uniform Stress q_d', '有效基礎寬 B\' 與設計應力 q_d'), "B'", "B' = B − 2|e_B| ; q_d = V / B'", { f: `MAX(0.05,D${rBL}-2*ABS(D${rES}))`, v: br.Bprime_m, s: S.NUM3_BOLD }, 'm', { f: `D${rVH}/D${sb.nextRowNum()}`, v: br.qApplied_kPa, s: S.NUM1_BOLD }, { v: 'q_d (kPa)', s: S.TEXT_C });
   const rVtot = addStep(L('Total Load Over L\' (V_calc / H_calc)', '有效長度 L\' 總荷載'), 'V_calc', 'Strip if L > 100·B\'', { f: `IF(F${rBL}>100*D${rBp},D${rVH},D${rVH}*MAX(D${rBp},F${rBL}))`, v: br.isStrip ? d.V_kN : d.V_kN * br.Lprime_m, s: S.NUM1 }, 'kN', { f: `IF(F${rBL}>100*D${rBp},F${rVH},F${rVH}*MAX(D${rBp},F${rBL}))`, v: br.isStrip ? d.H_load_kN : d.H_load_kN * br.Lprime_m, s: S.NUM1 }, { v: 'H_calc (kN)', s: S.TEXT_C });
@@ -1000,6 +1014,9 @@ function buildReferenceWorkbook(d, res, lang, S) {
 
 // ==================== PUBLIC API ====================
 export function buildGeoguide1CalcXlsx(moduleName, inputs, result, lang = 'en') {
+  if (result && result.invalid) {
+    throw new Error('Cannot export Excel when design inputs are invalid.');
+  }
   const { xml: stylesXml, S } = buildStylesXml();
   let built;
   switch (moduleName) {

@@ -23,7 +23,7 @@ const PRESETS = {
         Btoe_m: 1.00, Bheel_m: 2.25, Df_m: 1.00, keyDepth_m: 0.0, keyWidth_m: 0.45,
         beta_deg: 10, frontSlope_deg: 0, gammaBack: 19.0, gammaSatBack: 20.5, phiBack_deg: 36, cBack_kPa: 0,
         gammaFound: 19.5, phiFound_deg: 36, cFound_kPa: 5, deltaBaseRatio: 0.90,
-        Hw_m: 0.8, drainageWeep: true, qSurcharge_kPa: 10.0,
+        Hw_m: 0.8, qSurcharge_kPa: 10.0,
         epMethod: 'rankine', deltaBackRatio: 0.5, gammaM: 1.2, gammaF_q: 1.5, includePassive: false,
         fcu: 35, fy: 500, cover_mm: 50, stemDia: 20, stemSpacing: 150, toeDia: 16, toeSpacing: 150, heelDia: 16, heelSpacing: 150
       }
@@ -35,7 +35,7 @@ const PRESETS = {
         Btoe_m: 1.35, Bheel_m: 3.10, Df_m: 1.20, keyDepth_m: 0.60, keyWidth_m: 0.60,
         beta_deg: 5, frontSlope_deg: 0, gammaBack: 19.0, gammaSatBack: 20.5, phiBack_deg: 36, cBack_kPa: 2,
         gammaFound: 20.0, phiFound_deg: 38, cFound_kPa: 5, deltaBaseRatio: 0.90,
-        Hw_m: 1.2, drainageWeep: true, qSurcharge_kPa: 15.0,
+        Hw_m: 1.2, qSurcharge_kPa: 15.0,
         epMethod: 'coulomb', deltaBackRatio: 0.5, gammaM: 1.2, gammaF_q: 1.5, includePassive: true,
         fcu: 40, fy: 500, cover_mm: 50, stemDia: 25, stemSpacing: 125, toeDia: 20, toeSpacing: 150, heelDia: 20, heelSpacing: 125
       }
@@ -47,7 +47,7 @@ const PRESETS = {
         Btoe_m: 0.70, Bheel_m: 1.50, Df_m: 0.80, keyDepth_m: 0.0, keyWidth_m: 0.35,
         beta_deg: 0, frontSlope_deg: 0, gammaBack: 19.0, gammaSatBack: 20.5, phiBack_deg: 35, cBack_kPa: 0,
         gammaFound: 19.5, phiFound_deg: 35, cFound_kPa: 5, deltaBaseRatio: 0.85,
-        Hw_m: 0.0, drainageWeep: true, qSurcharge_kPa: 10.0,
+        Hw_m: 0.0, qSurcharge_kPa: 10.0,
         epMethod: 'rankine', deltaBackRatio: 0.5, gammaM: 1.2, gammaF_q: 1.5, includePassive: false,
         fcu: 35, fy: 500, cover_mm: 50, stemDia: 16, stemSpacing: 150, toeDia: 12, toeSpacing: 150, heelDia: 12, heelSpacing: 150
       }
@@ -61,7 +61,7 @@ const PRESETS = {
         Df_m: 0.80, baseTilt_deg: 0, beta_deg: 10, frontSlope_deg: 0, gammaWall: 23.5, fcu: 25,
         gammaBack: 19.0, gammaSatBack: 20.5, phiBack_deg: 36, cBack_kPa: 0,
         gammaFound: 19.5, phiFound_deg: 36, cFound_kPa: 5, deltaWallRatio: 0.67, deltaBaseRatio: 0.90,
-        Hw_m: 0.5, drainageWeep: true, qSurcharge_kPa: 10.0,
+        Hw_m: 0.5, qSurcharge_kPa: 10.0,
         epMethod: 'coulomb', gammaM: 1.2, gammaF_q: 1.5, includePassive: false
       }
     },
@@ -72,7 +72,7 @@ const PRESETS = {
         Df_m: 0.90, baseTilt_deg: 6.0, beta_deg: 15, frontSlope_deg: 5, gammaWall: 23.5, fcu: 30,
         gammaBack: 19.0, gammaSatBack: 20.5, phiBack_deg: 36, cBack_kPa: 2,
         gammaFound: 20.0, phiFound_deg: 38, cFound_kPa: 5, deltaWallRatio: 0.67, deltaBaseRatio: 0.90,
-        Hw_m: 0.6, drainageWeep: true, qSurcharge_kPa: 10.0,
+        Hw_m: 0.6, qSurcharge_kPa: 10.0,
         epMethod: 'caquot_kerisel', gammaM: 1.2, gammaF_q: 1.5, includePassive: false
       }
     },
@@ -83,7 +83,7 @@ const PRESETS = {
         Df_m: 0.60, baseTilt_deg: 0, beta_deg: 5, frontSlope_deg: 0, gammaWall: 22.0, fcu: 20,
         gammaBack: 19.0, gammaSatBack: 20.5, phiBack_deg: 35, cBack_kPa: 0,
         gammaFound: 19.5, phiFound_deg: 35, cFound_kPa: 5, deltaWallRatio: 0.67, deltaBaseRatio: 0.85,
-        Hw_m: 0.0, drainageWeep: true, qSurcharge_kPa: 10.0,
+        Hw_m: 0.0, qSurcharge_kPa: 10.0,
         epMethod: 'coulomb', gammaM: 1.2, gammaF_q: 1.5, includePassive: false
       }
     }
@@ -319,23 +319,23 @@ function buildSidebar() {
           ${numField('Hw_m', zh ? '地下水位 Hw (m)' : 'Water Hw (m)', d.Hw_m, 0.1, 0, 10)}
           ${numField('qSurcharge_kPa', zh ? '超載 q (≥10 kPa)' : 'Surcharge q (kPa)', d.qSurcharge_kPa, 1, 0, 100)}
         </div>
-        ${selField('epMethod', zh ? '土壓力理論 (Ch. 6)' : 'Earth Pressure Theory', d.epMethod, [
-          ['rankine', 'Rankine (Virtual Back, δ = 0)'],
-          ['coulomb', 'Coulomb (Planar Wedge)'],
-          ['caquot_kerisel', 'Caquot–Kerisel (Geoguide 1 Log-Spiral)']
+        ${selField('epMethod', zh ? '土壓力理論 (第 6 章)' : 'Earth Pressure Theory (Ch. 6)', d.epMethod, [
+          ['rankine', zh ? 'Rankine 朗肯理論 (虛擬牆背 δ = 0)' : 'Rankine (Virtual Back, δ = 0)'],
+          ['coulomb', zh ? 'Coulomb 庫倫理論 (平面土楔)' : 'Coulomb (Planar Wedge)'],
+          ['caquot_kerisel', zh ? 'Caquot–Kerisel (Geoguide 1 對數螺旋)' : 'Caquot–Kerisel (Geoguide 1 Log-Spiral)']
         ])}
         <div class="field-row">
           ${numField('gammaM', zh ? '材料係數 γm (表 7)' : 'Table 7 γm', d.gammaM, 0.05, 1.0, 1.5)}
           ${numField('gammaF_q', zh ? '超載係數 γf,q (表 6)' : 'Table 6 γf,q', d.gammaF_q, 0.1, 1.0, 2.0)}
         </div>
-        ${chkField('drainageWeep', zh ? '設有排水濾層／洩水孔 (減 50% 揚壓力)' : 'Subsoil Drain / Weepholes (−50% Uplift)', d.drainageWeep)}
-        ${chkField('includePassive', zh ? '計入 50% 前趾／抗滑鍵被動土壓力' : 'Include 50% Passive Toe/Key Resistance', d.includePassive)}
+        <div class="mini-note">${zh ? 'Geoguide 1 第 7 章：當 Hw > 0 時，牆背及基底均按全靜水壓計算（如設永久排水系統完全消散水壓，請設 Hw = 0）。' : 'Geoguide 1 Ch. 7: Full hydrostatic water pressure & uplift apply when Hw > 0 (set Hw = 0 if permanent drainage eliminates groundwater).'}</div>
+        ${chkField('includePassive', zh ? '計入 50% 前趾／抗滑鍵被動土壓力 (Cl. 9.3.1)' : 'Include 50% Passive Toe/Key Resistance (Cl. 9.3.1)', d.includePassive)}
       </div>
 
       <div class="input-group-card">
         <h3 class="input-group-title">${t('secRCDesign')}</h3>
         <div class="field-row">
-          ${selField('fcu', 'Concrete fcu (MPa)', d.fcu, [[30, 'C30'], [35, 'C35'], [40, 'C40'], [45, 'C45'], [50, 'C50']])}
+          ${selField('fcu', zh ? '混凝土強度 fcu (MPa)' : 'Concrete fcu (MPa)', d.fcu, [[30, 'C30'], [35, 'C35'], [40, 'C40'], [45, 'C45'], [50, 'C50']])}
           ${numField('cover_mm', zh ? '保護層 c (mm)' : 'Cover c (mm)', d.cover_mm, 5, 30, 75)}
         </div>
         <div class="field-row">
@@ -374,8 +374,8 @@ function buildSidebar() {
           ${numField('frontSlope_deg', zh ? '前坡角 ω_g (°)' : 'Front Slope (°)', d.frontSlope_deg, 1, 0, 25)}
         </div>
         <div class="field-row">
-          ${numField('gammaWall', zh ? '牆體重度 γ_w' : 'Wall γ (kN/m³)', d.gammaWall, 0.5, 18, 25)}
-          ${numField('fcu', 'Concrete fcu (MPa)', d.fcu, 5, 15, 45)}
+          ${numField('gammaWall', zh ? '牆體重度 γ_w (kN/m³)' : 'Wall γ (kN/m³)', d.gammaWall, 0.5, 18, 25)}
+          ${numField('fcu', zh ? '混凝土強度 fcu (MPa)' : 'Concrete fcu (MPa)', d.fcu, 5, 15, 45)}
         </div>
       </div>
 
@@ -397,16 +397,16 @@ function buildSidebar() {
           ${numField('Hw_m', zh ? '地下水位 Hw (m)' : 'Water Hw (m)', d.Hw_m, 0.1, 0, 6)}
           ${numField('qSurcharge_kPa', zh ? '超載 q (kPa)' : 'Surcharge q (kPa)', d.qSurcharge_kPa, 1, 0, 80)}
         </div>
-        ${selField('epMethod', zh ? '土壓力理論' : 'Earth Pressure Theory', d.epMethod, [
-          ['coulomb', 'Coulomb (Wall Friction δ)'],
-          ['caquot_kerisel', 'Caquot–Kerisel (Geoguide 1)'],
-          ['rankine', 'Rankine (δ = 0)']
+        ${selField('epMethod', zh ? '土壓力理論 (第 6 章)' : 'Earth Pressure Theory', d.epMethod, [
+          ['coulomb', zh ? 'Coulomb 庫倫理論 (含牆背摩擦 δ)' : 'Coulomb (Wall Friction δ)'],
+          ['caquot_kerisel', zh ? 'Caquot–Kerisel (Geoguide 1 對數螺旋)' : 'Caquot–Kerisel (Geoguide 1)'],
+          ['rankine', zh ? 'Rankine 朗肯理論 (δ = 0)' : 'Rankine (δ = 0)']
         ])}
         <div class="field-row">
-          ${numField('gammaM', 'Table 7 γm', d.gammaM, 0.05, 1.0, 1.5)}
-          ${numField('gammaF_q', 'Table 6 γf,q', d.gammaF_q, 0.1, 1.0, 2.0)}
+          ${numField('gammaM', zh ? '材料係數 γm (表 7)' : 'Table 7 γm', d.gammaM, 0.05, 1.0, 1.5)}
+          ${numField('gammaF_q', zh ? '超載係數 γf,q (表 6)' : 'Table 6 γf,q', d.gammaF_q, 0.1, 1.0, 2.0)}
         </div>
-        ${chkField('drainageWeep', zh ? '設有洩水孔 (減 50% 揚壓力)' : 'Weepholes (−50% Uplift)', d.drainageWeep)}
+        <div class="mini-note">${zh ? 'Geoguide 1 第 7 章：Hw > 0 時按全靜水揚壓力計算；如設有效排水消散水壓，請設 Hw = 0。' : 'Geoguide 1 Ch. 7: Full hydrostatic uplift applies when Hw > 0; set Hw = 0 if drained.'}</div>
       </div>
     `;
   } else if (mod === 'gabion') {
@@ -415,7 +415,10 @@ function buildSidebar() {
         <h3 class="input-group-title">${t('secGabion')}</h3>
         ${txtField('ref', zh ? '石籠牆編號' : 'Wall Reference', d.ref)}
         <div class="field-row">
-          ${selField('nTiers', zh ? '石籠層數' : 'Number of Tiers', d.nTiers, [[2,'2 Tiers'],[3,'3 Tiers'],[4,'4 Tiers'],[5,'5 Tiers'],[6,'6 Tiers']])}
+          ${selField('nTiers', zh ? '石籠層數' : 'Number of Tiers', d.nTiers, [
+            [2, zh ? '2 層' : '2 Tiers'], [3, zh ? '3 層' : '3 Tiers'], [4, zh ? '4 層' : '4 Tiers'],
+            [5, zh ? '5 層' : '5 Tiers'], [6, zh ? '6 層' : '6 Tiers']
+          ])}
           ${numField('tierH_m', zh ? '單層高 (m)' : 'Tier Height (m)', d.tierH_m, 0.1, 0.5, 1.5)}
         </div>
         <div class="field-row">
@@ -430,7 +433,7 @@ function buildSidebar() {
           ${numField('baseTilt_deg', zh ? '後傾角 ω (°)' : 'Base Tilt ω (°)', d.baseTilt_deg, 1, 0, 12)}
         </div>
         <div class="field-row">
-          ${numField('gammaGabion', zh ? '石籠重度 γ_g' : 'Gabion γ (kN/m³)', d.gammaGabion, 0.5, 15, 20)}
+          ${numField('gammaGabion', zh ? '石籠重度 γ_g (kN/m³)' : 'Gabion γ (kN/m³)', d.gammaGabion, 0.5, 15, 20)}
           ${numField('phiGabion_deg', zh ? '層間摩擦 φ_g (°)' : 'Joint φ_g (°)', d.phiGabion_deg, 1, 28, 45)}
         </div>
         <div class="field-row">
@@ -454,8 +457,8 @@ function buildSidebar() {
           ${numField('qSurcharge_kPa', zh ? '超載 q (kPa)' : 'Surcharge q (kPa)', d.qSurcharge_kPa, 1, 0, 60)}
         </div>
         <div class="field-row">
-          ${numField('Hw_m', zh ? '水位 Hw (通常 0)' : 'Water Hw (m)', d.Hw_m, 0.1, 0, 4)}
-          ${numField('gammaM', 'Table 7 γm', d.gammaM, 0.05, 1.0, 1.5)}
+          ${numField('Hw_m', zh ? '水位 Hw (透水石籠常設 0)' : 'Water Hw (m)', d.Hw_m, 0.1, 0, 4)}
+          ${numField('gammaM', zh ? '材料係數 γm (表 7)' : 'Table 7 γm', d.gammaM, 0.05, 1.0, 1.5)}
         </div>
       </div>
     `;
@@ -469,44 +472,44 @@ function buildSidebar() {
           ${numField('c_kPa', zh ? '有效黏聚力 c\' (kPa)' : 'Soil c\' (kPa)', d.c_kPa, 1, 0, 50)}
         </div>
         <div class="field-row">
-          ${numField('gamma_kN3', 'γ_bulk (kN/m³)', d.gamma_kN3, 0.5, 14, 24)}
-          ${numField('gammaSat_kN3', 'γ_sat (kN/m³)', d.gammaSat_kN3, 0.5, 16, 25)}
+          ${numField('gamma_kN3', zh ? '土體重度 γ (kN/m³)' : 'γ_bulk (kN/m³)', d.gamma_kN3, 0.5, 14, 24)}
+          ${numField('gammaSat_kN3', zh ? '飽和重度 γ_sat (kN/m³)' : 'γ_sat (kN/m³)', d.gammaSat_kN3, 0.5, 16, 25)}
         </div>
         <div class="field-row">
           ${numField('beta_deg', zh ? '回填坡角 β (°)' : 'Backfill β (°)', d.beta_deg, 1, 0, 35)}
           ${numField('alpha_deg', zh ? '牆背傾角 α (°)' : 'Wall Tilt α (°)', d.alpha_deg, 1, -15, 25)}
         </div>
         <div class="field-row">
-          ${numField('deltaRatio', 'δ / φ\' Ratio', d.deltaRatio, 0.05, 0, 1.0)}
-          ${numField('ocr', 'OCR (for K0)', d.ocr, 0.2, 1.0, 6.0)}
+          ${numField('deltaRatio', zh ? '牆背摩擦比 δ / φ\'' : 'δ / φ\' Ratio', d.deltaRatio, 0.05, 0, 1.0)}
+          ${numField('ocr', zh ? '超固結比 OCR (計 K0)' : 'OCR (for K0)', d.ocr, 0.2, 1.0, 6.0)}
         </div>
         <div class="field-row">
-          ${numField('H_m', 'Wall H (m)', d.H_m, 0.2, 1, 12)}
-          ${numField('Hw_m', 'Water Hw (m)', d.Hw_m, 0.2, 0, 10)}
+          ${numField('H_m', zh ? '牆高 H (m)' : 'Wall H (m)', d.H_m, 0.2, 1, 12)}
+          ${numField('Hw_m', zh ? '地下水位 Hw (m)' : 'Water Hw (m)', d.Hw_m, 0.2, 0, 10)}
         </div>
         <div class="field-row">
-          ${numField('qSurcharge_kPa', 'Surcharge q (kPa)', d.qSurcharge_kPa, 1, 0, 80)}
-          ${numField('gammaM', 'Table 7 γm', d.gammaM, 0.05, 1.0, 1.5)}
+          ${numField('qSurcharge_kPa', zh ? '地表超載 q (kPa)' : 'Surcharge q (kPa)', d.qSurcharge_kPa, 1, 0, 80)}
+          ${numField('gammaM', zh ? '材料係數 γm (表 7)' : 'Table 7 γm', d.gammaM, 0.05, 1.0, 1.5)}
         </div>
       </div>
 
       <div class="input-group-card">
         <h3 class="input-group-title">${t('secRefBear')}</h3>
         <div class="field-row">
-          ${numField('B_m', 'Base Width B (m)', d.B_m, 0.1, 0.5, 10)}
-          ${numField('L_m', 'Base Length L (m)', d.L_m, 1, 0.5, 100)}
+          ${numField('B_m', zh ? '基礎寬度 B (m)' : 'Base Width B (m)', d.B_m, 0.1, 0.5, 10)}
+          ${numField('L_m', zh ? '基礎長度 L (m)' : 'Base Length L (m)', d.L_m, 1, 0.5, 100)}
         </div>
         <div class="field-row">
-          ${numField('Df_m', 'Embedment Df (m)', d.Df_m, 0.1, 0, 5)}
-          ${numField('eB_m', 'Eccentricity eB (m)', d.eB_m, 0.05, 0, 3)}
+          ${numField('Df_m', zh ? '基礎埋深 Df (m)' : 'Embedment Df (m)', d.Df_m, 0.1, 0, 5)}
+          ${numField('eB_m', zh ? '偏心距 eB (m)' : 'Eccentricity eB (m)', d.eB_m, 0.05, 0, 3)}
         </div>
         <div class="field-row">
-          ${numField('V_kN', 'Vertical V (kN/m)', d.V_kN, 10, 10, 3000)}
-          ${numField('H_load_kN', 'Horizontal H (kN/m)', d.H_load_kN, 5, 0, 1500)}
+          ${numField('V_kN', zh ? '每米豎向力 V (kN/m)' : 'Vertical V (kN/m)', d.V_kN, 10, 10, 3000)}
+          ${numField('H_load_kN', zh ? '每米水平力 H (kN/m)' : 'Horizontal H (kN/m)', d.H_load_kN, 5, 0, 1500)}
         </div>
         <div class="field-row">
-          ${numField('groundSlope_deg', 'Front Slope ω_g (°)', d.groundSlope_deg, 1, 0, 30)}
-          ${numField('baseTilt_deg', 'Base Tilt α_b (°)', d.baseTilt_deg, 1, 0, 20)}
+          ${numField('groundSlope_deg', zh ? '前坡角 ω_g (°)' : 'Front Slope ω_g (°)', d.groundSlope_deg, 1, 0, 30)}
+          ${numField('baseTilt_deg', zh ? '基底傾角 α_b (°)' : 'Base Tilt α_b (°)', d.baseTilt_deg, 1, 0, 20)}
         </div>
       </div>
     `;
@@ -529,8 +532,8 @@ function buildSidebar() {
       if (!k) return;
       if (el.type === 'checkbox') state[mod][k] = el.checked;
       else if (el.type === 'number') {
-        const num = parseFloat(el.value);
-        if (!Number.isNaN(num)) state[mod][k] = num;
+        const num = el.value.trim() === '' ? NaN : parseFloat(el.value);
+        state[mod][k] = num;
       } else {
         const num = Number(el.value);
         state[mod][k] = (el.tagName === 'SELECT' && !Number.isNaN(num) && el.value !== '') ? num : el.value;
@@ -553,12 +556,40 @@ function renderBanner(title, res, kpis) {
         <div class="status-meta">
           <div class="status-title">${title}</div>
           <div class="status-sub">${t('governingCheck')}: <strong>${res.summary.governingCheck}</strong>${res.surchargeWarn ? ' &nbsp;·&nbsp; <span style="color:#b45309;font-weight:700;">⚠ q &lt; 10 kPa (Geoguide 1 Cl. 5.5 min)</span>' : ''}</div>
+          <div class="status-sub" style="font-size:11px;color:#475569;margin-top:3px;">${t('acceptanceBasis')}</div>
         </div>
       </div>
       <div class="status-kpis">
         <div class="kpi"><div class="kpi-label">${t('maxUr')}</div><div class="kpi-val ${urClass(maxUR)}">${maxUR.toFixed(3)}</div></div>
         ${kpis.map(([kl, kv]) => `<div class="kpi"><div class="kpi-label">${kl}</div><div class="kpi-val">${kv}</div></div>`).join('')}
       </div>
+    </div>
+  `;
+}
+
+function renderInvalidView(d, res) {
+  const zh = state.lang === 'zh';
+  $('statusBannerWrap').innerHTML = `
+    <div class="status-banner fail">
+      <div class="status-left">
+        <div class="status-pill">${t('statusInvalid')}</div>
+        <div class="status-meta">
+          <div class="status-title">${d.ref || state.activeModule.toUpperCase()} — ${zh ? '輸入幾何或土體參數無效' : 'Invalid Geometry or Geotechnical Inputs'}</div>
+          <div class="status-sub">${zh ? '系統已阻止計算並拒絕輸出 PASS，請修正以下錯誤：' : 'Calculation halted — correct the invalid inputs below:'}</div>
+        </div>
+      </div>
+      <div class="status-kpis">
+        <div class="kpi"><div class="kpi-label">${t('maxUr')}</div><div class="kpi-val fail">ERR</div></div>
+      </div>
+    </div>
+  `;
+  $('overviewGrid').innerHTML = '';
+  $('checksGrid').innerHTML = `
+    <div class="check-card full-span fail-card">
+      <div class="check-top"><div class="check-title-wrap"><h3>${zh ? '輸入檢核錯誤清單' : 'Input Validation Errors'}</h3><div class="check-clause">${zh ? '不會自動改寫無效幾何尺寸' : 'Invalid geometry is rejected instead of silently clamped'}</div></div>${badgeHtml(false)}</div>
+      <ul style="margin:6px 0 0 18px;padding:0;color:#991b1b;font-weight:600;line-height:1.7;">
+        ${res.validationErrors.map(err => `<li>${err}</li>`).join('')}
+      </ul>
     </div>
   `;
 }
@@ -580,6 +611,14 @@ function renderResults() {
   const res = runCurrentEngine();
   $('printMeta').innerHTML = `Ref: <strong>${d.ref}</strong><br/>Date: ${getLocalDateStr()} · Module: ${mod.toUpperCase()}`;
 
+  const exportBtn = $('btnExportExcel');
+  if (exportBtn) exportBtn.disabled = Boolean(res.invalid);
+
+  if (res.invalid) {
+    renderInvalidView(d, res);
+    return;
+  }
+
   if (mod === 'cantilever') renderCantileverView(d, res);
   else if (mod === 'gravity') renderGravityView(d, res);
   else if (mod === 'gabion') renderGabionView(d, res);
@@ -591,17 +630,17 @@ function renderCantileverView(d, res) {
   renderBanner(
     `${d.ref} — H=${g.H_m}m × B=${g.B_m}m (${d.epMethod.toUpperCase()}, γm=${d.gammaM})`,
     res,
-    [['ULS Slide / OT', `${u.urSlide} / ${u.urOverturn}`], ['ULS Bearing', `${u.urBearing}`], ['Lumped FOS', `${lp.fosSlide} / ${lp.fosOverturn} / ${lp.fosBearing}`]]
+    [['ULS Slide / OT', `${u.urSlide} / ${u.urOverturn}`], ['ULS Bearing', `${u.urBearing}`], ['Ref. FOS (Non-gov)', `${lp.fosSlide} / ${lp.fosOverturn} / ${lp.fosBearing}`]]
   );
 
   const summaryBoxes = [
     ['Factored φ\'_bf', `${u.backSoil.phiF_deg}°`, `γm=${d.gammaM}`],
     ['Active Ka / Kah', `${u.epActive.Ka}`, `Kah=${u.epActive.Kah}`],
     ['ULS Driving H_d', u.H_drive, 'kN/m'],
-    ['ULS Slide UR', u.urSlide, `FOS ${lp.fosSlide}`],
-    ['ULS Overturn UR', u.urOverturn, `FOS ${lp.fosOverturn}`],
+    ['ULS Slide UR', u.urSlide, `Ref FOS ${lp.fosSlide}`],
+    ['ULS Overturn UR', u.urOverturn, `Ref FOS ${lp.fosOverturn}`],
     ['ULS Bearing q_d/q_ult', `${u.qUniform_kPa}/${u.vesic.qUlt_kPa}`, 'kPa'],
-    ['SLS Ecc. e / B/6', `${sls.ecc_m}/${sls.eccLim_m}`, 'm'],
+    ['SLS Toe / Heel', `${sls.qToe_kPa} / ${sls.qHeel_kPa}`, `e=${sls.ecc_m}m`],
     ['Stem Steel (CoP 13)', `${st.stem.AsDesign}/${st.stem.AsProv}`, 'mm²/m'],
     ['Heel / Toe UR', `${Math.max(st.heel.urFlex, st.heel.urShear).toFixed(2)} / ${Math.max(st.toe.urFlex, st.toe.urShear).toFixed(2)}`, 'CoP 2013']
   ];
@@ -621,11 +660,11 @@ function renderCantileverView(d, res) {
 
   $('checksGrid').innerHTML = `
     <div class="check-card full-span ${u.urSlide <= 1 ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>1. ULS Sliding Stability (Geoguide 1 Tables 6 &amp; 7)</h3><div class="check-clause">H_d = P_ah,d + P_w ≤ R_slide,d = V_d·tan(δ_bf) + 0.5·c'_bf·B'${d.includePassive ? ' + 0.5·P_p' : ''}</div></div>${badgeHtml(u.urSlide <= 1)}</div>
+      <div class="check-top"><div class="check-title-wrap"><h3>1. ULS Sliding Stability (Geoguide 1 Tables 6–7 &amp; Cl. 9.3.1)</h3><div class="check-clause">H_d = P_ah,d + P_w ≤ R_slide,d = V_d·tan(δ_bf)${d.includePassive ? ' + 0.5·P_p' : ''} (Geoguide 1 Cl. 9.3.1: base adhesion c_b = 0)</div></div>${badgeHtml(u.urSlide <= 1)}</div>
       ${urBarHtml(u.urSlide)}
       <table class="calc-table">
         <tr><td>ULS Driving Force H_d (Pah=${u.active.Pah_kN} + Pw=${u.active.Pw_kN})</td><td><strong>${u.H_drive} kN/m</strong></td></tr>
-        <tr><td>ULS Sliding Resistance R_slide,d (V_d=${u.V_net}, tan δ_bf=${u.tanDeltaBaseF}${u.Pp_mob > 0 ? `, Pp=${u.Pp_mob}` : ''})</td><td><strong>${u.R_slide} kN/m</strong> (Lumped FOS = <strong>${lp.fosSlide}</strong> vs ≥ 1.50)</td></tr>
+        <tr><td>ULS Sliding Resistance R_slide,d (V_d=${u.V_net}, tan δ_bf=${u.tanDeltaBaseF}${u.Pp_mob > 0 ? `, Pp=${u.Pp_mob}` : ''})</td><td><strong>${u.R_slide} kN/m</strong> (UR = ${u.urSlide}; Ref. Lumped FOS = ${lp.fosSlide}, non-governing)</td></tr>
       </table>
       ${formulaBlockHtml(fs.earthPressure.concat(fs.sliding))}
     </div>
@@ -634,8 +673,8 @@ function renderCantileverView(d, res) {
       <div class="check-top"><div class="check-title-wrap"><h3>2. ULS Overturning &amp; SLS Middle-Third Eccentricity</h3><div class="check-clause">Geoguide 1 Ch. 4 &amp; Ch. 9 (About Front Toe x = 0; SLS |e| ≤ B/6)</div></div>${badgeHtml(u.urOverturn <= 1 && sls.passEcc)}</div>
       ${urBarHtml(Math.max(u.urOverturn, sls.urEcc))}
       <table class="calc-table">
-        <tr><td>ULS Overturning M_ot,d vs Restoring M_res,d</td><td>${u.M_ot} / <strong>${u.M_res} kNm/m</strong> (UR = ${u.urOverturn}, Lumped FOS = <strong>${lp.fosOverturn}</strong> vs ≥ 2.00)</td></tr>
-        <tr><td>SLS Eccentricity e_SLS vs Middle-Third Limit B/6</td><td><strong>${sls.ecc_m} m</strong> vs ${sls.eccLim_m} m (UR = ${sls.urEcc}; q_max=${sls.qMax_trap}, q_min=${sls.qMin_trap} kPa)</td></tr>
+        <tr><td>ULS Overturning M_ot,d vs Restoring M_res,d</td><td>${u.M_ot} / <strong>${u.M_res} kNm/m</strong> (UR = ${u.urOverturn}; Ref. Lumped FOS = ${lp.fosOverturn}, non-governing)</td></tr>
+        <tr><td>SLS Eccentricity e_SLS vs B/6 &amp; Edge Pressures</td><td><strong>${sls.ecc_m} m</strong> vs ${sls.eccLim_m} m (UR = ${sls.urEcc}; Toe=${sls.qToe_kPa}, Heel=${sls.qHeel_kPa} kPa)</td></tr>
       </table>
       ${formulaBlockHtml(fs.overturning)}
     </div>
@@ -645,7 +684,7 @@ function renderCantileverView(d, res) {
       ${urBarHtml(u.urBearing)}
       <table class="calc-table">
         <tr><td>Vesić Factors (Nc / Nq / Nγ) &amp; Inclination (ic / iq / iγ)</td><td>${u.vesic.Nc} / ${u.vesic.Nq} / ${u.vesic.Ngamma} &nbsp;·&nbsp; ${u.vesic.ic} / ${u.vesic.iq} / ${u.vesic.igamma}</td></tr>
-        <tr><td>ULS Applied q_d = V_d/B' vs Factored q_ult,f</td><td><strong>${u.qUniform_kPa} kPa</strong> vs <strong>${u.vesic.qUlt_kPa} kPa</strong> (UR = ${u.urBearing}, Lumped FOS = <strong>${lp.fosBearing}</strong> vs ≥ 3.00)</td></tr>
+        <tr><td>ULS Applied q_d = V_d/B' vs Factored q_ult,f</td><td><strong>${u.qUniform_kPa} kPa</strong> vs <strong>${u.vesic.qUlt_kPa} kPa</strong> (UR = ${u.urBearing}; Ref. Lumped FOS = ${lp.fosBearing}, non-governing)</td></tr>
       </table>
       ${formulaBlockHtml(fs.bearing)}
     </div>
@@ -668,18 +707,18 @@ function renderGravityView(d, res) {
   renderBanner(
     `${d.ref} — Mass Gravity H=${g.H_m}m × B=${g.B_m}m (α=${g.alphaBack_deg}°, Tilt=${g.baseTilt_deg}°)`,
     res,
-    [['ULS Slide / OT', `${u.urSlide} / ${u.urOverturn}`], ['ULS Bearing', `${u.urBearing}`], ['Lumped FOS', `${lp.fosSlide} / ${lp.fosOverturn} / ${lp.fosBearing}`]]
+    [['ULS Slide / OT', `${u.urSlide} / ${u.urOverturn}`], ['ULS Bearing', `${u.urBearing}`], ['Ref. FOS (Non-gov)', `${lp.fosSlide} / ${lp.fosOverturn} / ${lp.fosBearing}`]]
   );
 
   const summaryBoxes = [
     ['Wall Weight W', res.weights.W_wall, 'kN/m'],
     ['Rear Angle α / δ_f', `${g.alphaBack_deg}° / ${u.deltaWallF}°`, 'Ch. 6'],
     ['Active Ka / Kah', `${u.epActive.Ka}`, `Kah=${u.epActive.Kah}`],
-    ['ULS Slide UR', u.urSlide, `FOS ${lp.fosSlide}`],
-    ['ULS Overturn UR', u.urOverturn, `FOS ${lp.fosOverturn}`],
+    ['ULS Slide UR', u.urSlide, `Ref FOS ${lp.fosSlide}`],
+    ['ULS Overturn UR', u.urOverturn, `Ref FOS ${lp.fosOverturn}`],
     ['ULS Bearing q_d/q_ult', `${u.qUniform_kPa}/${u.vesic.qUlt_kPa}`, 'kPa'],
     ['SLS Ecc. e / B/6', `${sls.ecc_m}/${sls.eccLim_m}`, 'No Tension'],
-    ['SLS q_max / q_min', `${sls.qMax_trap}/${sls.qMin_trap}`, 'kPa'],
+    ['SLS Toe / Heel', `${sls.qToe_kPa} / ${sls.qHeel_kPa}`, 'kPa'],
     ['Body Stress UR', res.bodyStress.ur, `C${d.fcu}`]
   ];
 
@@ -698,11 +737,11 @@ function renderGravityView(d, res) {
 
   $('checksGrid').innerHTML = `
     <div class="check-card full-span ${u.urSlide <= 1 ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>1. ULS Sliding Stability along Base (Tilt = ${g.baseTilt_deg}°)</h3><div class="check-clause">Geoguide 1 Tables 6 &amp; 7 — T_base ≤ N_base·tan(δ_bf) + 0.5·c'_bf·B'</div></div>${badgeHtml(u.urSlide <= 1)}</div>
+      <div class="check-top"><div class="check-title-wrap"><h3>1. ULS Sliding Stability along Base (Tilt = ${g.baseTilt_deg}°, Cl. 9.3.1 c_b = 0)</h3><div class="check-clause">Geoguide 1 Tables 6–7 &amp; Cl. 9.3.1 — T_base ≤ N_base·tan(δ_bf) (base adhesion c_b = 0)</div></div>${badgeHtml(u.urSlide <= 1)}</div>
       ${urBarHtml(u.urSlide)}
       <table class="calc-table">
         <tr><td>Tangential Sliding T_base vs Normal N_base</td><td>T = <strong>${u.T_base} kN/m</strong>, N = ${u.N_base} kN/m</td></tr>
-        <tr><td>ULS Resistance R_slide,d vs Lumped FOS</td><td><strong>${u.R_slide} kN/m</strong> (UR = ${u.urSlide}, Lumped FOS = <strong>${lp.fosSlide}</strong> vs ≥ 1.50)</td></tr>
+        <tr><td>ULS Resistance R_slide,d &amp; Ref. FOS</td><td><strong>${u.R_slide} kN/m</strong> (UR = ${u.urSlide}; Ref. Lumped FOS = ${lp.fosSlide}, non-governing)</td></tr>
       </table>
       ${formulaBlockHtml(fs.earthPressure.concat(fs.sliding))}
     </div>
@@ -711,8 +750,8 @@ function renderGravityView(d, res) {
       <div class="check-top"><div class="check-title-wrap"><h3>2. ULS Overturning &amp; SLS Middle-Third No-Tension Check</h3><div class="check-clause">Mass concrete gravity walls must maintain |e_SLS| ≤ B/6 (Zero Base Tension)</div></div>${badgeHtml(u.urOverturn <= 1 && sls.passEcc)}</div>
       ${urBarHtml(Math.max(u.urOverturn, sls.urEcc))}
       <table class="calc-table">
-        <tr><td>ULS Overturning M_ot vs Restoring M_res</td><td>${u.M_ot} / <strong>${u.M_res} kNm/m</strong> (UR = ${u.urOverturn}, Lumped FOS = <strong>${lp.fosOverturn}</strong> vs ≥ 2.00)</td></tr>
-        <tr><td>SLS Eccentricity e_SLS vs B/6 Limit</td><td><strong>${sls.ecc_m} m</strong> vs ${sls.eccLim_m} m (UR = ${sls.urEcc}; q_max=${sls.qMax_trap}, q_min=${sls.qMin_trap} kPa)</td></tr>
+        <tr><td>ULS Overturning M_ot vs Restoring M_res</td><td>${u.M_ot} / <strong>${u.M_res} kNm/m</strong> (UR = ${u.urOverturn}; Ref. Lumped FOS = ${lp.fosOverturn}, non-governing)</td></tr>
+        <tr><td>SLS Eccentricity e_SLS vs B/6 &amp; Edge Pressures</td><td><strong>${sls.ecc_m} m</strong> vs ${sls.eccLim_m} m (UR = ${sls.urEcc}; Toe=${sls.qToe_kPa}, Heel=${sls.qHeel_kPa} kPa)</td></tr>
       </table>
       ${formulaBlockHtml(fs.overturning)}
     </div>
@@ -721,7 +760,7 @@ function renderGravityView(d, res) {
       <div class="check-top"><div class="check-title-wrap"><h3>3. ULS Vesić Bearing Capacity (incl. Base Tilt &amp; Ground Slope)</h3><div class="check-clause">Geoguide 1 Ch. 9 — B' = ${u.Bprime_m} m, iq = ${u.vesic.iq}, tq = ${u.vesic.tq}, gq = ${u.vesic.gq}</div></div>${badgeHtml(u.urBearing <= 1)}</div>
       ${urBarHtml(u.urBearing)}
       <table class="calc-table">
-        <tr><td>ULS Design Pressure q_d vs Factored q_ult,f</td><td><strong>${u.qUniform_kPa} kPa</strong> vs <strong>${u.vesic.qUlt_kPa} kPa</strong> (UR = ${u.urBearing}, Lumped FOS = <strong>${lp.fosBearing}</strong> vs ≥ 3.00)</td></tr>
+        <tr><td>ULS Design Pressure q_d vs Factored q_ult,f</td><td><strong>${u.qUniform_kPa} kPa</strong> vs <strong>${u.vesic.qUlt_kPa} kPa</strong> (UR = ${u.urBearing}; Ref. Lumped FOS = ${lp.fosBearing}, non-governing)</td></tr>
         <tr><td>Mass Concrete Base Compression σ_max vs 0.25·fcu</td><td>${res.bodyStress.sigmaMax_kPa} kPa vs ${res.bodyStress.sigmaAllow_kPa} kPa (UR = ${res.bodyStress.ur})</td></tr>
       </table>
       ${formulaBlockHtml(fs.bearing)}
@@ -734,17 +773,17 @@ function renderGabionView(d, res) {
   renderBanner(
     `${d.ref} — ${g.nTiers}-Tier Gabion H=${g.H_m}m × B=${g.B_m}m (Tilt=${g.baseTilt_deg}°)`,
     res,
-    [['Ext Slide / Bear', `${u.urSlide} / ${u.urBearing}`], ['Internal Max UR', `${intR.maxUR}`], ['Lumped FOS', `${lp.fosSlide} / ${lp.fosOverturn} / ${lp.fosBearing}`]]
+    [['Ext Slide / Bear', `${u.urSlide} / ${u.urBearing}`], ['Internal Max UR', `${intR.maxUR}`], ['Ref. FOS (Non-gov)', `${lp.fosSlide} / ${lp.fosOverturn} / ${lp.fosBearing}`]]
   );
 
   const summaryBoxes = [
     ['Total Gabion W', res.weights.W_total, 'kN/m'],
     ['Active Kah / Kav', `${u.epActive.Kah} / ${u.epActive.Kav}`, 'Coulomb'],
-    ['Ext. Slide UR', u.urSlide, `FOS ${lp.fosSlide}`],
-    ['Ext. Overturn UR', u.urOverturn, `FOS ${lp.fosOverturn}`],
-    ['Ext. Bearing UR', u.urBearing, `FOS ${lp.fosBearing}`],
+    ['Ext. Slide UR', u.urSlide, `Ref FOS ${lp.fosSlide}`],
+    ['Ext. Overturn UR', u.urOverturn, `Ref FOS ${lp.fosOverturn}`],
+    ['Ext. Bearing UR', u.urBearing, `Ref FOS ${lp.fosBearing}`],
     ['Base q_d / q_ult,f', `${u.qUniform_kPa}/${u.vesic.qUlt_kPa}`, 'kPa'],
-    ['SLS Base e / B/6', `${sls.ecc_m}/${sls.eccLim_m}`, 'm'],
+    ['SLS Toe / Heel', `${sls.qToe_kPa} / ${sls.qHeel_kPa}`, `e=${sls.ecc_m}m`],
     ['Internal Joint UR', intR.maxUR, 'Cl. 9.5'],
     ['Joint φ_g / c_g', `${d.phiGabion_deg}° / ${d.cGabion_kPa}`, 'kPa']
   ];
@@ -764,12 +803,12 @@ function renderGabionView(d, res) {
 
   $('checksGrid').innerHTML = `
     <div class="check-card full-span ${u.urSlide <= 1 && u.urOverturn <= 1 && u.urBearing <= 1 && sls.passEcc ? '' : 'fail-card'}">
-      <div class="check-top"><div class="check-title-wrap"><h3>1. External Stability (Sliding, Overturning, Vesić Bearing &amp; Middle-Third)</h3><div class="check-clause">Geoguide 1 Tables 6 &amp; 7 — Base Tilt = ${g.baseTilt_deg}°, Free-Draining Gabion Body</div></div>${badgeHtml(u.urSlide <= 1 && u.urOverturn <= 1 && u.urBearing <= 1 && sls.passEcc)}</div>
+      <div class="check-top"><div class="check-title-wrap"><h3>1. External Stability (Sliding Cl. 9.3.1 c_b=0, Overturning, Vesić Bearing &amp; Middle-Third)</h3><div class="check-clause">Geoguide 1 Tables 6–7 — Base Tilt = ${g.baseTilt_deg}°, Full Hydrostatic Uplift if Hw &gt; 0</div></div>${badgeHtml(u.urSlide <= 1 && u.urOverturn <= 1 && u.urBearing <= 1 && sls.passEcc)}</div>
       ${urBarHtml(Math.max(u.urSlide, u.urOverturn, u.urBearing, sls.urEcc))}
       <table class="calc-table">
-        <tr><td>ULS Sliding (T_base / R_slide,d)</td><td>${u.T_base} / <strong>${u.R_slide} kN/m</strong> (UR = ${u.urSlide}, Lumped FOS = <strong>${lp.fosSlide}</strong>)</td></tr>
-        <tr><td>ULS Overturning (M_ot / M_res) &amp; SLS e vs B/6</td><td>${u.M_ot} / ${u.M_res} kNm/m (UR = ${u.urOverturn}, FOS = ${lp.fosOverturn}); e_SLS = ${sls.ecc_m}/${sls.eccLim_m} m (UR = ${sls.urEcc})</td></tr>
-        <tr><td>ULS Vesić Bearing (q_d / q_ult,f)</td><td><strong>${u.qUniform_kPa}</strong> / <strong>${u.vesic.qUlt_kPa} kPa</strong> (B'=${u.Bprime_m} m, UR = ${u.urBearing}, FOS = <strong>${lp.fosBearing}</strong>)</td></tr>
+        <tr><td>ULS Sliding (T_base / R_slide,d)</td><td>${u.T_base} / <strong>${u.R_slide} kN/m</strong> (UR = ${u.urSlide}; Ref. Lumped FOS = ${lp.fosSlide}, non-governing)</td></tr>
+        <tr><td>ULS Overturning &amp; SLS Edge Pressures</td><td>${u.M_ot} / ${u.M_res} kNm/m (UR = ${u.urOverturn}, Ref. FOS = ${lp.fosOverturn}); e_SLS = ${sls.ecc_m}/${sls.eccLim_m} m (Toe=${sls.qToe_kPa}, Heel=${sls.qHeel_kPa} kPa)</td></tr>
+        <tr><td>ULS Vesić Bearing (q_d / q_ult,f)</td><td><strong>${u.qUniform_kPa}</strong> / <strong>${u.vesic.qUlt_kPa} kPa</strong> (B'=${u.Bprime_m} m, UR = ${u.urBearing}; Ref. Lumped FOS = ${lp.fosBearing}, non-governing)</td></tr>
       </table>
       ${formulaBlockHtml(fs.earthPressure.concat(fs.external))}
     </div>
@@ -808,7 +847,7 @@ function renderReferenceView(d, res) {
     ['Active Pah / Pw', `${ep.thrustF.Pah_kN} / ${ep.thrustF.Pw_kN}`, 'kN/m'],
     ['Vesić Nc / Nq / Nγ', `${br.vesicF.Nc} / ${br.vesicF.Nq}`, `Nγ=${br.vesicF.Ngamma}`],
     ['Bearing q_d / q_ult,f', `${br.qApplied_kPa} / ${br.vesicF.qUlt_kPa}`, 'kPa'],
-    ['Lumped Bearing FOS', br.fosBearing, 'vs ≥ 3.0']
+    ['Ref. Lumped FOS', br.fosBearing, 'Non-governing']
   ];
 
   $('overviewGrid').innerHTML = `
@@ -843,7 +882,7 @@ function renderReferenceView(d, res) {
         <tr><td>Bearing Factors (Nc / Nq / Nγ) &amp; Shape (sc / sq / sγ)</td><td>${br.vesicF.Nc} / ${br.vesicF.Nq} / ${br.vesicF.Ngamma} &nbsp;·&nbsp; ${br.vesicF.sc} / ${br.vesicF.sq} / ${br.vesicF.sgamma}</td></tr>
         <tr><td>Inclination (ic/iq/iγ) · Ground Slope (gc/gq/gγ) · Tilt (tc/tq/tγ)</td><td>${br.vesicF.ic}/${br.vesicF.iq}/${br.vesicF.igamma} · ${br.vesicF.gc}/${br.vesicF.gq}/${br.vesicF.ggamma} · ${br.vesicF.tc}/${br.vesicF.tq}/${br.vesicF.tgamma}</td></tr>
         <tr><td>3-Term Breakdown (c-term + q-term + γ-term)</td><td>${br.vesicF.termC} + ${br.vesicF.termQ} + ${br.vesicF.termG} = <strong>${br.vesicF.qUlt_kPa} kPa</strong></td></tr>
-        <tr><td>Applied q_d vs Factored q_ult,f &amp; Lumped FOS</td><td><strong>${br.qApplied_kPa} kPa</strong> vs <strong>${br.vesicF.qUlt_kPa} kPa</strong> (UR = ${br.urBearing}) · Unfactored q_ult = ${br.vesicC.qUlt_kPa} kPa (<strong>FOS = ${br.fosBearing}</strong>)</td></tr>
+        <tr><td>Applied q_d vs Factored q_ult,f &amp; Ref. FOS</td><td><strong>${br.qApplied_kPa} kPa</strong> vs <strong>${br.vesicF.qUlt_kPa} kPa</strong> (UR = ${br.urBearing}; Ref. Unfactored q_ult = ${br.vesicC.qUlt_kPa} kPa, Ref. FOS = ${br.fosBearing}, non-governing)</td></tr>
       </table>
       ${formulaBlockHtml(fs.bearing)}
     </div>
@@ -879,6 +918,7 @@ $('btnExportExcel').addEventListener('click', () => {
   const mod = state.activeModule;
   const d = state[mod];
   const res = runCurrentEngine();
+  if (res.invalid) return;
   exportGeoguide1CalcToExcel(mod, d, res, state.lang);
 });
 

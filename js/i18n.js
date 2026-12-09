@@ -23,14 +23,16 @@ export const I18N = {
     summaryTitle: 'Geotechnical & Structural Summary',
     statusPass: 'PASS — Geoguide 1 OK',
     statusFail: 'FAIL — Redesign Required',
+    statusInvalid: 'INVALID INPUT — Fix Parameters',
     maxUr: 'Governing UR',
     governingCheck: 'Governing Check',
+    acceptanceBasis: 'Acceptance Criterion: Geoguide 1 (2nd Ed.) Partial Factors (Tables 6–7, UR ≤ 1.0) & SLS Middle-Third (Lumped FOS is reference only)',
     partialUls: 'Geoguide 1 ULS (Partial Factors)',
-    lumpedFos: 'Lumped FOS Benchmark',
+    lumpedFos: 'Ref. Lumped FOS (Non-governing)',
     slsMiddleThird: 'SLS Middle-Third (e ≤ B/6)'
   },
   zh: {
-    subtitle: '香港土力工程處 Geoguide 1 擋土牆岩土及結構設計系統（表 6–7 分項係數 + 傳統安全係數 + 混凝土 2013）',
+    subtitle: '香港土力工程處 Geoguide 1 擋土牆岩土及結構設計系統（表 6–7 分項係數 + 傳統安全係數參考 + 混凝土 2013）',
     tabCantilever: '懸臂式混凝土牆',
     tabGravity: '重力式擋土牆',
     tabGabion: '石籠擋土牆',
@@ -50,10 +52,12 @@ export const I18N = {
     summaryTitle: '岩土穩定性與結構設計總覽',
     statusPass: '合格 — 符合 Geoguide 1 規範',
     statusFail: '不合格 — 需調整尺寸或配筋',
+    statusInvalid: '輸入參數無效 — 請修正後重算',
     maxUr: '主控應力比 UR',
     governingCheck: '主控檢核項目',
+    acceptanceBasis: '合格準則：Geoguide 1（第二版）表 6–7 分項係數法（UR ≤ 1.0）及 SLS 中三分之一核（傳統 FOS 僅供參考，不決定合格與否）',
     partialUls: 'Geoguide 1 ULS 分項係數法',
-    lumpedFos: '傳統綜合安全係數參考',
+    lumpedFos: '傳統 FOS（僅供參考）',
     slsMiddleThird: 'SLS 中三分之一核 (e ≤ B/6)'
   }
 };

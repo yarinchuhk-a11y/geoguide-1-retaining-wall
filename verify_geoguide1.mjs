@@ -80,7 +80,7 @@ const cantIn = {
   Btoe_m: 1.00, Bheel_m: 2.25, Df_m: 1.00, keyDepth_m: 0.0, keyWidth_m: 0.45,
   beta_deg: 10, frontSlope_deg: 0, gammaBack: 19.0, gammaSatBack: 20.5, phiBack_deg: 36, cBack_kPa: 0,
   gammaFound: 19.5, phiFound_deg: 36, cFound_kPa: 5, deltaBaseRatio: 0.90,
-  Hw_m: 0.8, drainageWeep: true, qSurcharge_kPa: 10.0,
+  Hw_m: 0.8, qSurcharge_kPa: 10.0,
   epMethod: 'rankine', deltaBackRatio: 0.5, gammaM: 1.2, gammaF_q: 1.5, includePassive: false,
   fcu: 35, fy: 500, cover_mm: 50, stemDia: 20, stemSpacing: 150, toeDia: 16, toeSpacing: 150, heelDia: 16, heelSpacing: 150
 };
@@ -88,8 +88,28 @@ const cantRes = checkCantileverWallGG1(cantIn);
 assert(cantRes.summary.pass, 'Cantilever RW-1 passes all Geoguide 1 + CoP 2013 checks');
 assert(cantRes.uls.W_qHeel === 0, 'Table 6: Favorable stabilizing surcharge on heel = 0 at ULS');
 assert(cantRes.sls.W_qHeel > 0, 'SLS includes characteristic surcharge on heel');
-assert(cantRes.lumped.fosSlide >= 1.5 && cantRes.lumped.fosOverturn >= 2.0 && cantRes.lumped.fosBearing >= 3.0, 'RW-1 satisfies traditional Lumped FOS (1.5/2.0/3.0)');
-assertCleanSVG(renderCantileverSVG(cantIn, cantRes), 'Cantilever SVG');
+// Item 4: Full hydrostatic uplift (no 0.5) & Cl. 9.3.1 base adhesion cb = 0 (no 0.5*cf*B')
+near(cantRes.weights.uHeel_kPa, 9.81 * 0.8, 0.05, 'Item 4: Cantilever full hydrostatic uplift u_heel = 9.81 * Hw (no 0.5)');
+near(cantRes.uls.R_slide, cantRes.uls.V_net * cantRes.uls.tanDeltaBaseF, 0.3, 'Item 4: Cantilever Cl. 9.3.1 sliding cb = 0 (pure friction)');
+near(cantRes.structural.stem.M_uls, 105.7, 0.2, 'RW-1 stem ULS moment M_stem = 105.7 kNm/m');
+// Item 1: RW-1 has e < 0 (heel > toe) -> SVG labels Toe as (qmin) and Heel as (qmax)
+assert(cantRes.sls.ecc_m < 0 && cantRes.sls.qHeel_kPa > cantRes.sls.qToe_kPa, 'Item 1: RW-1 SLS heel pressure > toe pressure');
+const cantSvg = renderCantileverSVG(cantIn, cantRes);
+assertCleanSVG(cantSvg, 'Cantilever SVG');
+assert(cantSvg.includes(`Toe=${cantRes.sls.qToe_kPa.toFixed(1)} (qmin)`), 'Item 1: Cantilever SVG labels Toe as (qmin)');
+assert(cantSvg.includes(`Heel=${cantRes.sls.qHeel_kPa.toFixed(1)} (qmax)`), 'Item 1: Cantilever SVG labels Heel as (qmax)');
+
+// Item 3: Invalid inputs must fail and NEVER return PASS
+for (const bad of [
+  { label: 'H=0', patch: { H_m: 0 } },
+  { label: 'H<=tBase', patch: { H_m: 0.5, tBase_m: 0.55 } },
+  { label: 'negative H', patch: { H_m: -2 } },
+  { label: 'negative Btoe', patch: { Btoe_m: -0.5 } },
+  { label: 'negative Hw', patch: { Hw_m: -1 } }
+]) {
+  const rBad = checkCantileverWallGG1({ ...cantIn, ...bad.patch });
+  assert(rBad.invalid === true && rBad.summary.pass === false && rBad.validationErrors.length > 0, `Item 3: Cantilever rejects invalid ${bad.label}`);
+}
 
 // Low surcharge warning (< 10 kPa)
 const cantLowQ = checkCantileverWallGG1({ ...cantIn, qSurcharge_kPa: 5 });
@@ -101,13 +121,18 @@ const gravIn = {
   Df_m: 0.80, baseTilt_deg: 0, beta_deg: 10, frontSlope_deg: 0, gammaWall: 23.5, fcu: 25,
   gammaBack: 19.0, gammaSatBack: 20.5, phiBack_deg: 36, cBack_kPa: 0,
   gammaFound: 19.5, phiFound_deg: 36, cFound_kPa: 5, deltaWallRatio: 0.67, deltaBaseRatio: 0.90,
-  Hw_m: 0.5, drainageWeep: true, qSurcharge_kPa: 10.0,
+  Hw_m: 0.5, qSurcharge_kPa: 10.0,
   epMethod: 'coulomb', gammaM: 1.2, gammaF_q: 1.5, includePassive: false
 };
 const gravRes = checkGravityWallGG1(gravIn);
 assert(gravRes.summary.pass, 'Gravity GW-1 passes all Geoguide 1 checks');
+near(gravRes.weights.uHeel_kPa, 9.81 * 0.5, 0.05, 'Item 4: Gravity full hydrostatic uplift u_heel = 9.81 * Hw');
+near(gravRes.uls.R_slide, gravRes.uls.N_base * gravRes.uls.tanDeltaBaseF, 0.3, 'Item 4: Gravity Cl. 9.3.1 sliding cb = 0');
 assert(gravRes.sls.passEcc && gravRes.sls.qMin_trap >= 0, 'Gravity GW-1 maintains zero base tension (middle-third)');
-assertCleanSVG(renderGravitySVG(gravIn, gravRes), 'Gravity SVG');
+const gravSvg = renderGravitySVG(gravIn, gravRes);
+assertCleanSVG(gravSvg, 'Gravity SVG');
+assert(gravRes.sls.qToe_kPa > gravRes.sls.qHeel_kPa && gravSvg.includes('(qmax)') && gravSvg.includes('(qmin)'), 'Item 1: Gravity SVG matches toe > heel labels');
+assert(checkGravityWallGG1({ ...gravIn, H_m: 0 }).invalid === true, 'Item 3: Gravity rejects H=0');
 
 // Base tilt improves sliding stability
 const gravTilted = checkGravityWallGG1({ ...gravIn, baseTilt_deg: 6.0 });
@@ -125,7 +150,13 @@ const gabIn = {
 const gabRes = checkGabionWallGG1(gabIn);
 assert(gabRes.summary.pass, '4-Tier Gabion GAB-1 passes external & internal checks');
 assert(gabRes.internal.joints.length === 3, '4-Tier gabion checks all 3 internal inter-tier joints');
-assertCleanSVG(renderGabionSVG(gabIn, gabRes), 'Gabion SVG');
+const gabWet = checkGabionWallGG1({ ...gabIn, Hw_m: 1.0 });
+near(gabWet.weights.uHeel_kPa, 9.81 * 1.0, 0.05, 'Item 4: Gabion full hydrostatic uplift u_heel = 9.81 * Hw when Hw > 0 (no 0.5)');
+near(gabRes.uls.R_slide, gabRes.uls.N_base * gabRes.uls.tanDeltaBaseF, 0.3, 'Item 4: Gabion Cl. 9.3.1 sliding cb = 0');
+const gabSvg = renderGabionSVG(gabIn, gabRes);
+assertCleanSVG(gabSvg, 'Gabion SVG');
+assert(gabRes.sls.qHeel_kPa > gabRes.sls.qToe_kPa && gabSvg.includes(`Toe=${gabRes.sls.qToe_kPa.toFixed(1)} (qmin)`) && gabSvg.includes(`Heel=${gabRes.sls.qHeel_kPa.toFixed(1)} (qmax)`), 'Item 1: Gabion SVG labels Heel as (qmax) and Toe as (qmin)');
+assert(checkGabionWallGG1({ ...gabIn, tierH_m: 0 }).invalid === true, 'Item 3: Gabion rejects tierH=0');
 
 // ==================== 5. MODULE 4: REFERENCE TOOLBOX ====================
 const refIn = {
@@ -137,6 +168,7 @@ const refIn = {
 const refRes = checkGeotechReferenceGG1(refIn);
 assert(refRes.summary.pass, 'Reference GEO-REF-1 passes bearing & eccentricity');
 assertCleanSVG(renderReferenceSVG(refIn, refRes), 'Reference SVG');
+assert(checkGeotechReferenceGG1({ ...refIn, B_m: 0 }).invalid === true, 'Item 3: Reference rejects B=0');
 
 // ==================== 6. i18n PARITY & EXCEL (.XLSX) EXPORT ====================
 const enKeys = Object.keys(I18N.en).sort();

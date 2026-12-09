@@ -39,26 +39,36 @@ function f1(n) {
   return Number.isFinite(v) ? v.toFixed(1) : '0.0';
 }
 
-// Helper: draw base bearing pressure trapezoid cleanly underneath base [xL..xR] at yBase (ZERO overlap!)
-function drawBearingTrapezoid(xL, xR, yBase, qMax, qMin, B_m, Bprime_m, pass) {
+// Helper: draw base bearing pressure trapezoid cleanly underneath base [xL..xR] at yBase
+// Left edge = Toe (x=0), Right edge = Heel (x=B). Heights and (qmax)/(qmin) tags strictly match actual magnitudes!
+function drawBearingTrapezoid(xL, xR, yBase, qToe, qHeel, B_m, Bprime_m, ecc_m, pass) {
   const maxH = 38;
-  const qPeak = Math.max(1, Number(qMax) || 1);
-  const hL = maxH;
-  const hR = Math.max(0, ((Number(qMin) || 0) / qPeak) * maxH);
+  const qT = Math.max(0, Number(qToe) || 0);
+  const qH = Math.max(0, Number(qHeel) || 0);
+  const qPeak = Math.max(1, qT, qH);
+  const hL = (qT / qPeak) * maxH;
+  const hR = (qH / qPeak) * maxH;
   const stroke = pass ? '#0F766E' : '#DC2626';
   const fill = pass ? '#0D9488' : '#EF4444';
   const pts = `${f1(xL)},${f1(yBase)} ${f1(xR)},${f1(yBase)} ${f1(xR)},${f1(yBase + hR)} ${f1(xL)},${f1(yBase + hL)}`;
   const bpW = Math.min(xR - xL, (Math.max(0.1, Number(Bprime_m) || B_m) / Math.max(0.1, B_m)) * (xR - xL));
-  const yTextQ = yBase + maxH + 14;
-  const yBpBar = yTextQ + 9;
+  // Align effective width B' with toe when ecc >= 0, or with heel when ecc < 0
+  const bpX1 = (Number(ecc_m) || 0) >= 0 ? xL : (xR - bpW);
+  const bpX2 = bpX1 + bpW;
+  const toeTag = Math.abs(qT - qH) < 0.05 ? '' : (qT > qH ? ' (qmax)' : ' (qmin)');
+  const heelTag = Math.abs(qT - qH) < 0.05 ? '' : (qH > qT ? ' (qmax)' : ' (qmin)');
+  const toeCol = qT >= qH ? stroke : '#475569';
+  const heelCol = qH >= qT ? stroke : '#475569';
+  const yTextQ = yBase + maxH + 15;
+  const yBpBar = yTextQ + 10;
   const yTextB = yBpBar + 15;
   return `
     <polygon points="${pts}" fill="${fill}" fill-opacity="0.16" stroke="${stroke}" stroke-width="1.5"/>
-    <text x="${f1(xL)}" y="${f1(yTextQ)}" font-size="10.5" font-weight="700" font-family="ui-monospace, monospace" fill="${stroke}">qmax = ${Math.round(qMax)} kPa</text>
-    <text x="${f1(xR)}" y="${f1(yTextQ)}" text-anchor="end" font-size="10.5" font-weight="600" font-family="ui-monospace, monospace" fill="#475569">qmin = ${Math.round(qMin)} kPa</text>
-    <line x1="${f1(xL)}" y1="${f1(yBpBar)}" x2="${f1(xL + bpW)}" y2="${f1(yBpBar)}" stroke="${stroke}" stroke-width="2.6"/>
-    <line x1="${f1(xL)}" y1="${f1(yBpBar - 4)}" x2="${f1(xL)}" y2="${f1(yBpBar + 4)}" stroke="${stroke}" stroke-width="1.4"/>
-    <line x1="${f1(xL + bpW)}" y1="${f1(yBpBar - 4)}" x2="${f1(xL + bpW)}" y2="${f1(yBpBar + 4)}" stroke="${stroke}" stroke-width="1.4"/>
+    <text x="${f1(xL)}" y="${f1(yTextQ)}" font-size="10" font-weight="700" font-family="ui-monospace, monospace" fill="${toeCol}">Toe=${qT.toFixed(1)}${toeTag}</text>
+    <text x="${f1(xR)}" y="${f1(yTextQ)}" text-anchor="end" font-size="10" font-weight="700" font-family="ui-monospace, monospace" fill="${heelCol}">Heel=${qH.toFixed(1)}${heelTag} kPa</text>
+    <line x1="${f1(bpX1)}" y1="${f1(yBpBar)}" x2="${f1(bpX2)}" y2="${f1(yBpBar)}" stroke="${stroke}" stroke-width="2.6"/>
+    <line x1="${f1(bpX1)}" y1="${f1(yBpBar - 4)}" x2="${f1(bpX1)}" y2="${f1(yBpBar + 4)}" stroke="${stroke}" stroke-width="1.4"/>
+    <line x1="${f1(bpX2)}" y1="${f1(yBpBar - 4)}" x2="${f1(bpX2)}" y2="${f1(yBpBar + 4)}" stroke="${stroke}" stroke-width="1.4"/>
     <text x="${f1((xL + xR) / 2)}" y="${f1(yTextB)}" text-anchor="middle" font-size="10.5" font-weight="700" font-family="ui-monospace, monospace" fill="#1E293B">B = ${B_m} m  (Effective B' = ${Bprime_m} m)</text>
   `;
 }
@@ -180,7 +190,7 @@ export function renderCantileverSVG(inputs, res) {
     <text x="${f1(xToe - 40)}" y="${f1((yTop + yBase) / 2 + 4)}" text-anchor="end" font-size="11" font-weight="700" font-family="ui-monospace, monospace" fill="#0F172A">H=${g.H_m}m</text>
   `;
 
-  const bearingSvg = drawBearingTrapezoid(xToe, xB, yBase + g.keyDepth_m * scale, sls.qMax_trap, sls.qMin_trap, g.B_m, uls.Bprime_m, res.summary.pass);
+  const bearingSvg = drawBearingTrapezoid(xToe, xB, yBase + g.keyDepth_m * scale, sls.qToe_kPa, sls.qHeel_kPa, g.B_m, uls.Bprime_m, sls.ecc_m, res.summary.pass);
 
   return `
     <svg viewBox="0 0 ${W} ${H}" class="cad-svg">
@@ -259,7 +269,7 @@ export function renderGravitySVG(inputs, res) {
     <text x="${f1(xToe - 40)}" y="${f1((yTop + yBase) / 2 + 4)}" text-anchor="end" font-size="11" font-weight="700" font-family="ui-monospace, monospace" fill="#0F172A">H=${g.H_m}m</text>
   `;
 
-  const bearingSvg = drawBearingTrapezoid(xToe, xB, yBase, sls.qMax_trap, sls.qMin_trap, g.B_m, uls.Bprime_m, res.summary.pass);
+  const bearingSvg = drawBearingTrapezoid(xToe, xB, yBase, sls.qToe_kPa, sls.qHeel_kPa, g.B_m, uls.Bprime_m, sls.ecc_m, res.summary.pass);
 
   return `
     <svg viewBox="0 0 ${W} ${H}" class="cad-svg">
@@ -341,7 +351,7 @@ export function renderGabionSVG(inputs, res) {
     <text x="${f1(xToe - 40)}" y="${f1((yTop + yBase) / 2 + 4)}" text-anchor="end" font-size="11" font-weight="700" font-family="ui-monospace, monospace" fill="#0F172A">H=${g.H_m}m</text>
   `;
 
-  const bearingSvg = drawBearingTrapezoid(xToe, xB, yBase, sls.qMax_trap, sls.qMin_trap, g.B_m, uls.Bprime_m, res.summary.pass);
+  const bearingSvg = drawBearingTrapezoid(xToe, xB, yBase, sls.qToe_kPa, sls.qHeel_kPa, g.B_m, uls.Bprime_m, sls.ecc_m, res.summary.pass);
 
   return `
     <svg viewBox="0 0 ${W} ${H}" class="cad-svg">
@@ -402,7 +412,7 @@ export function renderReferenceSVG(inputs, res) {
     <rect x="${bxL}" y="220" width="${bxW}" height="18" rx="5" fill="#E2E8F0"/>
     <rect x="${bxL}" y="220" width="${f1(bxW * loadRatio)}" height="18" rx="5" fill="${barCol}"/>
     <text x="${bxL + bxW / 2}" y="258" text-anchor="middle" font-size="10.5" font-weight="700" font-family="ui-monospace, monospace" fill="${barCol}">q_ult,f = ${br.vesicF.qUlt_kPa} kPa (UR = ${br.urBearing})</text>
-    <text x="${bxL + bxW / 2}" y="278" text-anchor="middle" font-size="10.5" font-family="ui-monospace, monospace" fill="#475569">Lumped FOS = ${br.fosBearing} (vs ≥ 3.0)</text>
+    <text x="${bxL + bxW / 2}" y="278" text-anchor="middle" font-size="10.5" font-family="ui-monospace, monospace" fill="#475569">Ref. Lumped FOS = ${br.fosBearing} (non-governing)</text>
     <text x="${bxL + bxW / 2}" y="296" text-anchor="middle" font-size="10.5" font-family="ui-monospace, monospace" fill="#475569">e = ${br.eB_m} m vs B/6 = ${br.eccLim_m} m</text>
   `;
 
