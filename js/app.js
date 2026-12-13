@@ -13,6 +13,7 @@ import {
   renderReferenceSVG
 } from './geoSvg.js';
 import { exportGeoguide1CalcToExcel } from './exportExcel.js';
+import { exportActiveCalcToPdf } from './exportPdf.js';
 
 const PRESETS = {
   cantilever: [
@@ -613,6 +614,8 @@ function renderResults() {
 
   const exportBtn = $('btnExportExcel');
   if (exportBtn) exportBtn.disabled = Boolean(res.invalid);
+  const printBtn = $('btnPrint');
+  if (printBtn) printBtn.disabled = Boolean(res.invalid);
 
   if (res.invalid) {
     renderInvalidView(d, res);
@@ -922,7 +925,24 @@ $('btnExportExcel').addEventListener('click', () => {
   exportGeoguide1CalcToExcel(mod, d, res, state.lang);
 });
 
-$('btnPrint').addEventListener('click', () => window.print());
+$('btnPrint').addEventListener('click', () => {
+  const mod = state.activeModule;
+  const d = state[mod];
+  const res = runCurrentEngine();
+  if (res.invalid) return;
+  const modNames = { cantilever: 'RC Cantilever Wall', gravity: 'Mass Gravity Wall', gabion: 'Stepped Gabion Wall', reference: 'Ka/Kp & Bearing Reference' };
+  exportActiveCalcToPdf({
+    filePrefix: 'Geoguide_1',
+    codeShort: 'HK GEO Geoguide 1',
+    codeTitle: 'HK GEO GEOGUIDE 1 - RETAINING WALL DESIGN CALCULATION SHEET',
+    codeSubtitle: 'Guide to Retaining Wall Design (2nd Ed., CEDD HK) - Partial Factors (Tables 6-7), Vesic Bearing & CoP 2013',
+    footerText: 'HK GEO Geoguide 1 (2nd Ed.) - Retaining Wall Calculation Sheet',
+    accentHex: '#0F766E',
+    moduleKey: mod,
+    moduleLabel: modNames[mod] || mod,
+    projectRef: d.ref || 'RW-1'
+  });
+});
 
 applyI18n();
 buildSidebar();
