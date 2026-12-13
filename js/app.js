@@ -930,13 +930,17 @@ $('btnPrint').addEventListener('click', () => {
   const d = state[mod];
   const res = runCurrentEngine();
   if (res.invalid) return;
-  const modNames = { cantilever: 'RC Cantilever Wall', gravity: 'Mass Gravity Wall', gabion: 'Stepped Gabion Wall', reference: 'Ka/Kp & Bearing Reference' };
+  const isZh = state.lang === 'zh';
+  const modNames = isZh
+    ? { cantilever: '懸臂式混凝土擋土牆', gravity: '重力式擋土牆', gabion: '階梯式石籠擋土牆', reference: '土壓力與承載力參考' }
+    : { cantilever: 'RC Cantilever Wall', gravity: 'Mass Gravity Wall', gabion: 'Stepped Gabion Wall', reference: 'Ka/Kp & Bearing Reference' };
   exportActiveCalcToPdf({
+    lang: state.lang,
     filePrefix: 'Geoguide_1',
     codeShort: 'HK GEO Geoguide 1',
-    codeTitle: 'HK GEO GEOGUIDE 1 - RETAINING WALL DESIGN CALCULATION SHEET',
-    codeSubtitle: 'Guide to Retaining Wall Design (2nd Ed., CEDD HK) - Partial Factors (Tables 6-7), Vesic Bearing & CoP 2013',
-    footerText: 'HK GEO Geoguide 1 (2nd Ed.) - Retaining Wall Calculation Sheet',
+    codeTitle: isZh ? '香港土力工程處 Geoguide 1 擋土牆設計計算書' : 'HK GEO GEOGUIDE 1 - RETAINING WALL DESIGN CALCULATION SHEET',
+    codeSubtitle: isZh ? '《擋土牆設計指南》(第二版, 土木工程拓展署) — 表 6–7 分項係數、Vesic 承載力及 CoP 2013' : 'Guide to Retaining Wall Design (2nd Ed., CEDD HK) - Partial Factors (Tables 6-7), Vesic Bearing & CoP 2013',
+    footerText: isZh ? '香港土力工程處 Geoguide 1 (第二版) 擋土牆設計計算書' : 'HK GEO Geoguide 1 (2nd Ed.) - Retaining Wall Calculation Sheet',
     accentHex: '#0F766E',
     moduleKey: mod,
     moduleLabel: modNames[mod] || mod,
